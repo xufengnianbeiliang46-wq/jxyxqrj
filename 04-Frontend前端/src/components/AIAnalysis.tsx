@@ -1,5 +1,5 @@
 import type { AnalysisState } from "../engine/AnalysisState";
-import { formatPosition, pieceDisplayName } from "../engine/XiangQiEngineAdapter";
+import { pieceDisplayName } from "../engine/XiangQiEngineAdapter";
 
 interface AIAnalysisProps {
   analysis: AnalysisState;
@@ -11,8 +11,8 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
     <aside className="analysis-panel">
       <section className="panel score-panel waiting-panel">
         <span className="eyebrow">AI分析状态</span>
-        <strong>{analysis.statusText}</strong>
-        <p>当前只读取规则引擎局面。Pikafish 接入后会填充评分、最佳走法、深度和 PV。</p>
+        <strong>{analysis.evaluation ?? analysis.statusText}</strong>
+        <p>{analysis.bestMove ? `最佳走法：${analysis.bestMove}` : "等待Pikafish返回评分、最佳走法和PV。未连接引擎时使用规则状态。"}</p>
         {onStartReview ? (
           <button type="button" className="analysis-action-button" onClick={onStartReview} disabled={analysis.moveCount === 0}>
             开始复盘
@@ -40,6 +40,14 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
 
       <div className="analysis-metrics">
         <section className="metric-card">
+          <span>AI评分</span>
+          <strong>{analysis.evaluation ?? "等待AI"}</strong>
+        </section>
+        <section className="metric-card">
+          <span>最佳走法</span>
+          <strong>{analysis.bestMove ?? "等待AI"}</strong>
+        </section>
+        <section className="metric-card">
           <span>搜索深度</span>
           <strong>{analysis.depth === null ? "等待AI" : `Depth ${analysis.depth}`}</strong>
         </section>
@@ -59,7 +67,7 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
         </div>
 
         {analysis.principalVariation.length === 0 ? (
-          <p>规则引擎已提供局面状态，AI 搜索结果将在后续 Pikafish 接入后显示。</p>
+          <p>规则引擎已提供局面状态。连接 Pikafish 后，这里会显示真实 PV 变化。</p>
         ) : (
           <div className="pv-lines">
             {analysis.principalVariation.map((line) => (
@@ -67,7 +75,7 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
                 <span className="pv-rank">{line.rank}</span>
                 <div>
                   <strong>{line.source}</strong>
-                  <p>{line.moves.map((move) => `${formatPosition(move.from)}→${formatPosition(move.to)}`).join(" ")}</p>
+                  <p>{line.moves.join(" ")}</p>
                 </div>
               </div>
             ))}

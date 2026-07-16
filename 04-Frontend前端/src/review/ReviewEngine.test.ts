@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { EngineAdapter, EngineAnalysisRequest, EngineAnalysisResult } from "../ai/EngineAdapter";
 import { XiangQiEngineAdapter, type MoveRecord, type Piece } from "../engine/XiangQiEngineAdapter";
 import { createGameRecord, type GameRecord } from "../game/GameRecord";
 import { ReviewEngine } from "./ReviewEngine";
@@ -40,6 +41,15 @@ describe("ReviewEngine", () => {
     expect(reviews[0].severity).toBe("blunder");
     expect(reviews[0].evaluationAfter).toBeLessThan(reviews[0].evaluationBefore);
     expect(reviews[0].explanation).toContain("规则模拟损失");
+  });
+
+  it("uses Pikafish adapter results when available", async () => {
+    const game = createPlayedGame();
+    const reviews = await new ReviewEngine(new FakeEngineAdapter()).analyzeGameWithAI(game);
+
+    expect(reviews[0].bestMove).toBe("h2e2");
+    expect(reviews[0].evaluationAfter).toBe(-220);
+    expect(reviews[0].explanation).toContain("Pikafish");
   });
 });
 
@@ -84,4 +94,32 @@ function createMoveRecord(
     fenBefore: fen,
     fenAfter: fen
   };
+}
+
+class FakeEngineAdapter implements EngineAdapter {
+  async analyze(request: EngineAnalysisRequest): Promise<EngineAnalysisResult> {
+    return {
+      fen: request.fen,
+      bestMove: "h2e2",
+      evaluation: "-2.20",
+      score: {
+        type: "cp",
+        value: -220,
+        display: "-2.20"
+      },
+      depth: request.depth ?? null,
+      thinkingTimeMs: 15,
+      principalVariation: ["h2e2", "h9g7"],
+      source: "pikafish",
+      rawLines: []
+    };
+  }
+
+  getBestMove(): string | null {
+    return "h2e2";
+  }
+
+  getEvaluation(): string | null {
+    return "-2.20";
+  }
 }

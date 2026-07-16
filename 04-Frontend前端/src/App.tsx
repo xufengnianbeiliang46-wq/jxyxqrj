@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { AnalysisQueue } from "./ai/AnalysisQueue";
+import { type EngineAnalysisResult, PikafishEngineAdapter } from "./ai/EngineAdapter";
+import { PikafishEngine } from "./ai/PikafishEngine";
 import { AIAnalysis } from "./components/AIAnalysis";
 import { ChessBoard } from "./components/ChessBoard";
 import { MoveList } from "./components/MoveList";
@@ -28,7 +31,9 @@ export default function App() {
   const openingRepository = useMemo(() => new OpeningRepository(), []);
   const trainingRepository = useMemo(() => new TrainingRepository(), []);
   const reviewRepository = useMemo(() => new ReviewRepository(), []);
-  const reviewEngine = useMemo(() => new ReviewEngine(), []);
+  const aiEngineAdapter = useMemo(() => new PikafishEngineAdapter(new PikafishEngine()), []);
+  const reviewEngine = useMemo(() => new ReviewEngine(aiEngineAdapter), [aiEngineAdapter]);
+  const analysisQueue = useMemo(() => new AnalysisQueue(aiEngineAdapter), [aiEngineAdapter]);
   const [activePage, setActivePage] = useState<PageKey>("home");
   const [boardState, setBoardState] = useState<BoardState>(() => engine.getBoardState());
   const [initialFen, setInitialFen] = useState(() => engine.getBoardState().fen);
@@ -37,12 +42,14 @@ export default function App() {
   const [savedTrainingVersion, setSavedTrainingVersion] = useState(0);
   const [savedReviewsVersion, setSavedReviewsVersion] = useState(0);
   const [activeReviewGameId, setActiveReviewGameId] = useState<string | null>(null);
+  const [aiAnalysisResult, setAiAnalysisResult] = useState<EngineAnalysisResult | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
 
   const lastMove = boardState.history.length > 0 ? boardState.history[boardState.history.length - 1] : null;
-  const analysisState = useMemo(() => EngineAnalysisAdapter.fromBoardState(boardState), [boardState]);
+  const activeAiAnalysis = aiAnalysisResult?.fen === boardState.fen ? aiAnalysisResult : null;
+  const analysisState = useMemo(() => EngineAnalysisAdapter.fromBoardState(boardState, activeAiAnalysis), [boardState, activeAiAnalysis]);
   const savedGames = useMemo(() => gameRepository.listGames(), [gameRepository, savedGamesVersion]);
   const savedOpenings = useMemo(() => openingRepository.listOpenings(), [openingRepository, savedOpeningsVersion]);
   const savedTrainingTasks = useMemo(() => trainingRepository.listTasks(), [trainingRepository, savedTrainingVersion]);
@@ -134,6 +141,25 @@ export default function App() {
     setSelectedPosition(null);
     setLegalTargets([]);
     setStatusMessage(result.success ? "已撤销上一步" : result.error ?? "没有可撤销的棋步");
+  }
+
+  async function handleStartAnalysis() {
+    setStatusMessage("Pikafish分析任务已加入队列");
+
+    const task = analysisQueue.addTask({
+      fen: boardState.fen,
+      depth: 16
+    });
+
+    void analysisQueue.processQueue();
+
+    try {
+      const result = await task.promise;
+      setAiAnalysisResult(result);
+      setStatusMessage(`Pikafish分析完成：${result.bestMove ?? "暂无最佳走法"}`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "Pikafish分析失败");
+    }
   }
 
   function handleSaveGame() {
@@ -273,16 +299,16 @@ export default function App() {
 
     gameRepository.saveGame(game);
     setSavedGamesVersion((version) => version + 1);
-    analyzeAndSaveReview(game);
-    setActivePage("review");
+    void analyzeAndSaveReview(game);
   }
 
   function handleAnalyzeSavedGameReview(game: GameRecord) {
-    analyzeAndSaveReview(game);
+    void analyzeAndSaveReview(game);
   }
 
-  function analyzeAndSaveReview(game: GameRecord) {
-    const reviews = reviewEngine.analyzeGame(game);
+  async function analyzeAndSaveReview(game: GameRecord) {
+    setStatusMessage("AI复盘分析中");
+    const reviews = await reviewEngine.analyzeGameWithAI(game);
 
     if (reviews.length === 0) {
       setStatusMessage("该棋谱暂无可复盘棋步");
@@ -292,6 +318,7 @@ export default function App() {
     reviewRepository.saveReview(reviews);
     setSavedReviewsVersion((version) => version + 1);
     setActiveReviewGameId(game.id);
+    setActivePage("review");
     setStatusMessage(`已完成复盘：${formatGameTitle(game)}，共 ${reviews.length} 步`);
   }
 
@@ -306,7 +333,7 @@ export default function App() {
             <h1>{getPageTitle(activePage)}</h1>
           </div>
           <div className="top-actions">
-            <button type="button" onClick={() => setStatusMessage("已模拟开始分析")}>
+            <button type="button" onClick={handleStartAnalysis}>
               开始分析
             </button>
             <button type="button" onClick={handleUndo}>

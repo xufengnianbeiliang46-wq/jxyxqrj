@@ -1,3 +1,4 @@
+import type { EngineAdapter, EngineAnalysisResult } from "../ai/EngineAdapter";
 import type { MoveRecord, Piece, PieceType } from "../engine/XiangQiEngineAdapter";
 import { XiangQiEngineAdapter } from "../engine/XiangQiEngineAdapter";
 import type { GameRecord } from "../game/GameRecord";
@@ -14,19 +15,52 @@ const pieceValues: Record<PieceType, number> = {
   pawn: 70
 };
 
-export interface PikafishReviewAdapter {
-  analyzeMove?(game: GameRecord, record: MoveRecord, moveIndex: number): Promise<Partial<ReviewRecord>>;
-}
-
 export class ReviewEngine {
-  constructor(private readonly pikafishAdapter?: PikafishReviewAdapter) {}
+  constructor(private readonly engineAdapter?: EngineAdapter) {}
 
   analyzeGame(game: GameRecord): ReviewRecord[] {
     return analyzeGameWithRules(game);
   }
 
-  getPikafishAdapter(): PikafishReviewAdapter | undefined {
-    return this.pikafishAdapter;
+  async analyzeGameWithAI(game: GameRecord, depth = 12): Promise<ReviewRecord[]> {
+    const fallbackReviews = analyzeGameWithRules(game);
+
+    if (!this.engineAdapter) {
+      return fallbackReviews;
+    }
+
+    const reviews: ReviewRecord[] = [];
+    let previousEvaluation = fallbackReviews[0]?.evaluationBefore ?? 0;
+
+    for (const fallbackReview of fallbackReviews) {
+      try {
+        const aiAnalysis = await this.engineAdapter.analyze({
+          fen: fallbackReview.fen,
+          depth
+        });
+        const evaluationAfter = scoreToCentipawns(aiAnalysis) ?? fallbackReview.evaluationAfter;
+        const severity = severityFromEvaluationDelta(evaluationAfter - previousEvaluation);
+
+        reviews.push({
+          ...fallbackReview,
+          bestMove: aiAnalysis.bestMove ?? fallbackReview.bestMove,
+          evaluationBefore: previousEvaluation,
+          evaluationAfter,
+          severity,
+          explanation: createPikafishExplanation(fallbackReview.userMove, aiAnalysis, severity)
+        });
+        previousEvaluation = evaluationAfter;
+      } catch {
+        reviews.push(fallbackReview);
+        previousEvaluation = fallbackReview.evaluationAfter;
+      }
+    }
+
+    return reviews;
+  }
+
+  getEngineAdapter(): EngineAdapter | undefined {
+    return this.engineAdapter;
   }
 }
 
@@ -72,6 +106,22 @@ function severityFromDelta(delta: number): ReviewSeverity {
   }
 
   if (delta <= -180) {
+    return "mistake";
+  }
+
+  if (delta < -40) {
+    return "inaccuracy";
+  }
+
+  return "good";
+}
+
+function severityFromEvaluationDelta(delta: number): ReviewSeverity {
+  if (delta <= -300) {
+    return "blunder";
+  }
+
+  if (delta <= -150) {
     return "mistake";
   }
 
@@ -166,4 +216,27 @@ function pieceTypeText(type: PieceType): string {
   };
 
   return labels[type];
+}
+
+function scoreToCentipawns(analysis: EngineAnalysisResult): number | null {
+  if (!analysis.score) {
+    return null;
+  }
+
+  if (analysis.score.type === "mate") {
+    return analysis.score.value > 0 ? 10000 : -10000;
+  }
+
+  return analysis.score.value;
+}
+
+function createPikafishExplanation(userMove: string, analysis: EngineAnalysisResult, severity: ReviewSeverity): string {
+  const bestMoveText = analysis.bestMove ? `最佳走法为 ${analysis.bestMove}` : "暂无最佳走法";
+  const scoreText = analysis.evaluation ? `评分 ${analysis.evaluation}` : "暂无评分";
+
+  if (severity === "good") {
+    return `${userMove} 经 Pikafish 分析未发现明显问题，${scoreText}，${bestMoveText}。`;
+  }
+
+  return `${userMove} 经 Pikafish 分析存在改进空间，${scoreText}，${bestMoveText}。`;
 }

@@ -1,4 +1,4 @@
-import type { Color, Move, Piece } from "./XiangQiEngineAdapter";
+import type { Color, Piece } from "./XiangQiEngineAdapter";
 
 export interface PieceCounts {
   red: number;
@@ -7,7 +7,7 @@ export interface PieceCounts {
 
 export interface PrincipalVariationLine {
   rank: number;
-  moves: Move[];
+  moves: string[];
   source: "rules-engine" | "pikafish";
 }
 
@@ -20,11 +20,11 @@ export interface AnalysisState {
   isGameOver: boolean;
   winner: Color | null;
   evaluation: string | null;
-  bestMove: Move | null;
+  bestMove: string | null;
   depth: number | null;
   thinkingTime: string | null;
   principalVariation: PrincipalVariationLine[];
   statusText: string;
-  source: "rules-engine" | "pikafish-pending";
+  source: "rules-engine" | "pikafish-pending" | "pikafish";
   lastMovePiece: Piece | null;
 }
