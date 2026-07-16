@@ -26,6 +26,7 @@ import { GameLibrary } from "./pages/GameLibrary";
 import { AITestPage } from "./pages/AITestPage";
 import { EngineSetupPage } from "./pages/EngineSetupPage";
 import { OpeningLibrary } from "./pages/OpeningLibrary";
+import { CareerTrainingCenter } from "./pages/CareerTrainingCenter";
 import { ReviewCenter } from "./pages/ReviewCenter";
 import { ReviewReport } from "./pages/ReviewReport";
 import { TrainingCenter } from "./pages/TrainingCenter";
@@ -33,7 +34,10 @@ import { ReviewEngine } from "./review/ReviewEngine";
 import { downloadReviewExport, type ReviewExportFormat } from "./review/ReviewExporter";
 import { ReviewRepository } from "./review/ReviewRepository";
 import type { ReviewSession } from "./review/ReviewRecord";
+import { generateCoachReport } from "./training/CoachReport";
+import { MistakeLibrary } from "./training/MistakeLibrary";
 import { TrainingGenerator } from "./training/TrainingGenerator";
+import { TrainingProgressRepository } from "./training/TrainingProgress";
 import { TrainingRepository } from "./training/TrainingRepository";
 import { calculateTrainingStatistics } from "./training/TrainingTask";
 import type { PageKey } from "./types";
@@ -46,6 +50,8 @@ export default function App() {
   const openingRepository = useMemo(() => new OpeningRepository(), []);
   const trainingRepository = useMemo(() => new TrainingRepository(), []);
   const reviewRepository = useMemo(() => new ReviewRepository(), []);
+  const mistakeLibrary = useMemo(() => new MistakeLibrary(), []);
+  const trainingProgressRepository = useMemo(() => new TrainingProgressRepository(), []);
   const engineLogger = useMemo(() => new EngineLogger(), []);
   const analysisCache = useMemo(() => new AnalysisCache(), []);
   const [engineConfig, setEngineConfig] = useState(() => loadAISettings());
@@ -62,6 +68,7 @@ export default function App() {
   const [savedOpeningsVersion, setSavedOpeningsVersion] = useState(0);
   const [savedTrainingVersion, setSavedTrainingVersion] = useState(0);
   const [savedReviewsVersion, setSavedReviewsVersion] = useState(0);
+  const [trainingProgressVersion, setTrainingProgressVersion] = useState(0);
   const [activeReviewGameId, setActiveReviewGameId] = useState<string | null>(null);
   const [aiAnalysisResult, setAiAnalysisResult] = useState<EngineAnalysisResult | null>(null);
   const [engineStatus, setEngineStatus] = useState<"idle" | "starting" | "calculating" | "completed" | "error">("idle");
@@ -96,6 +103,9 @@ export default function App() {
   const trainingStatistics = useMemo(() => calculateTrainingStatistics(savedTrainingTasks), [savedTrainingTasks]);
   const savedReviews = useMemo(() => reviewRepository.listReviews(), [reviewRepository, savedReviewsVersion]);
   const savedReviewSessions = useMemo(() => reviewRepository.listReviewSessions(), [reviewRepository, savedReviewsVersion]);
+  const mistakeRecords = useMemo(() => mistakeLibrary.refreshFromReviews(savedReviews), [mistakeLibrary, savedReviews]);
+  const trainingProgress = useMemo(() => trainingProgressRepository.getSummary(mistakeRecords), [trainingProgressRepository, trainingProgressVersion, mistakeRecords]);
+  const coachReport = useMemo(() => generateCoachReport(savedTrainingTasks, mistakeRecords, trainingProgress), [savedTrainingTasks, mistakeRecords, trainingProgress]);
   const currentMoveText = lastMove
     ? `${boardState.history.length}. ${pieceDisplayName(lastMove.piece)} ${formatPosition(lastMove.from)}→${formatPosition(lastMove.to)}`
     : "初始局面";
@@ -512,7 +522,8 @@ export default function App() {
     const openingSources = savedOpenings.length > 0 ? savedOpenings : OpeningAnalyzer.analyzeGames(savedGames);
     const generatedTasks = TrainingGenerator.generateTasks({
       openings: openingSources,
-      games: savedGames
+      games: savedGames,
+      reviews: savedReviews
     });
 
     if (generatedTasks.length === 0) {
@@ -527,8 +538,25 @@ export default function App() {
 
   function handleCompleteTrainingTask(taskId: string, isCorrect: boolean) {
     const updatedTask = trainingRepository.completeTask(taskId, isCorrect);
+    if (updatedTask) {
+      trainingProgressRepository.recordAttempt(updatedTask, isCorrect);
+      setTrainingProgressVersion((version) => version + 1);
+    }
     setSavedTrainingVersion((version) => version + 1);
     setStatusMessage(updatedTask ? `${isCorrect ? "回答正确" : "已记录错题"}：${updatedTask.title}` : "训练任务不存在");
+  }
+
+  function handleGenerateMistakeTrainingTasks() {
+    const generatedTasks = TrainingGenerator.generateFromReviews(savedReviews);
+
+    if (generatedTasks.length === 0) {
+      setStatusMessage("暂无复盘错误可生成专项训练");
+      return;
+    }
+
+    generatedTasks.forEach((task) => trainingRepository.saveTask(task));
+    setSavedTrainingVersion((version) => version + 1);
+    setStatusMessage(`已生成职业错题训练：${generatedTasks.length} 题`);
   }
 
   function handleStartCurrentReview() {
@@ -753,6 +781,16 @@ export default function App() {
             onGenerateTasks={handleGenerateTrainingTasks}
             onCompleteTask={(task, isCorrect) => handleCompleteTrainingTask(task.id, isCorrect)}
           />
+        ) : activePage === "career-training" ? (
+          <CareerTrainingCenter
+            tasks={savedTrainingTasks}
+            mistakes={mistakeRecords}
+            progress={trainingProgress}
+            coachReport={coachReport}
+            reviewCount={savedReviews.length}
+            onGenerateMistakeTraining={handleGenerateMistakeTrainingTasks}
+            onSubmitTraining={(task, isCorrect) => handleCompleteTrainingTask(task.id, isCorrect)}
+          />
         ) : activePage === "engine-setup" ? (
           <EngineSetupPage
             runtimeStatus={engineRuntimeStatus}
@@ -892,6 +930,7 @@ function PlaceholderPage({
       ["收藏开局", "保留重点研究变化供训练使用。"]
     ],
     training: [],
+    "career-training": [],
     settings: [
       ["棋盘显示", "坐标、动画、木质主题配置。"],
       ["分析设置", "预留深度、线程数、PV数量设置。"],
@@ -922,6 +961,7 @@ function getPageTitle(page: PageKey) {
     library: "棋谱库",
     openings: "开局库",
     training: "AI训练中心",
+    "career-training": "职业训练中心",
     settings: "设置"
   };
 

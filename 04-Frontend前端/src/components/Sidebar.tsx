@@ -15,6 +15,7 @@ const navItems: Array<{ key: PageKey; label: string }> = [
   { key: "library", label: "棋谱库" },
   { key: "openings", label: "开局库" },
   { key: "training", label: "训练中心" },
+  { key: "career-training", label: "职业训练" },
   { key: "settings", label: "设置" }
 ];
 

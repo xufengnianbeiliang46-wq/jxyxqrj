@@ -8,6 +8,7 @@ export type PageKey =
   | "library"
   | "openings"
   | "training"
+  | "career-training"
   | "settings";
 
 export type PieceSide = "red" | "black";

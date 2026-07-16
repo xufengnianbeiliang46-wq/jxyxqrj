@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { XiangQiEngineAdapter } from "../engine/XiangQiEngineAdapter";
 import { createGameRecord, type GameRecord } from "../game/GameRecord";
 import { createOpeningRecord } from "../opening/OpeningBook";
-import { TrainingGenerator } from "./TrainingGenerator";
+import { createReviewRecord } from "../review/ReviewRecord";
+import { TrainingGenerator, validateTrainingMove } from "./TrainingGenerator";
 
 describe("TrainingGenerator", () => {
   it("generates opening choice tasks from opening records", () => {
@@ -46,6 +47,39 @@ describe("TrainingGenerator", () => {
     const tasks = TrainingGenerator.generateTasks({ openings: [], games: [game, game] });
 
     expect(tasks).toHaveLength(1);
+  });
+
+  it("generates hidden-answer mistake tasks from review records", () => {
+    const review = createReviewRecord({
+      gameId: "game-review",
+      moveNumber: 8,
+      fen: "fen-review",
+      userMove: "车一平二",
+      bestMove: "炮八平五",
+      evaluationBefore: 20,
+      evaluationAfter: -360,
+      explanation: "严重失误",
+      severity: "blunder"
+    });
+
+    const tasks = TrainingGenerator.generateFromReviews([review]);
+
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({
+      type: "mistake",
+      title: "错题训练：第 8 步 严重失误",
+      fen: "fen-review",
+      bestMove: "炮八平五",
+      answer: "炮八平五",
+      difficulty: "hard",
+      sourceId: review.id,
+      targetMoveNumber: 8,
+      originalMove: "车一平二",
+      scoreGap: 380,
+      hiddenAnswer: true
+    });
+    expect(validateTrainingMove(tasks[0], "炮八平五")).toBe(true);
+    expect(validateTrainingMove(tasks[0], "车一平二")).toBe(false);
   });
 });
 

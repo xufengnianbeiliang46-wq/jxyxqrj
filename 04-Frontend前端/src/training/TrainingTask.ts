@@ -17,6 +17,10 @@ export interface TrainingTask {
   completedAt: string | null;
   attempts: number;
   correctCount: number;
+  targetMoveNumber?: number;
+  originalMove?: string;
+  scoreGap?: number;
+  hiddenAnswer?: boolean;
 }
 
 export interface TrainingStatistics {
@@ -36,6 +40,10 @@ export interface CreateTrainingTaskInput {
   difficulty: TrainingDifficulty;
   sourceId: string;
   createdAt?: string;
+  targetMoveNumber?: number;
+  originalMove?: string;
+  scoreGap?: number;
+  hiddenAnswer?: boolean;
 }
 
 export function createTrainingTask(input: CreateTrainingTaskInput): TrainingTask {
@@ -53,7 +61,11 @@ export function createTrainingTask(input: CreateTrainingTaskInput): TrainingTask
     createdAt: input.createdAt ?? new Date().toISOString(),
     completedAt: null,
     attempts: 0,
-    correctCount: 0
+    correctCount: 0,
+    targetMoveNumber: input.targetMoveNumber,
+    originalMove: input.originalMove,
+    scoreGap: input.scoreGap,
+    hiddenAnswer: input.hiddenAnswer
   };
 }
 
