@@ -4,7 +4,7 @@ import { ChessBoard } from "./components/ChessBoard";
 import { MoveList } from "./components/MoveList";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
-import { mockAnalysis } from "./data/mockData";
+import { EngineAnalysisAdapter } from "./engine/EngineAnalysisAdapter";
 import { XiangQiEngineAdapter, formatPosition, pieceDisplayName, type BoardState, type Piece, type Position } from "./engine/XiangQiEngineAdapter";
 import type { PageKey } from "./types";
 
@@ -17,6 +17,7 @@ export default function App() {
   const [statusMessage, setStatusMessage] = useState("就绪");
 
   const lastMove = boardState.history.length > 0 ? boardState.history[boardState.history.length - 1] : null;
+  const analysisState = useMemo(() => EngineAnalysisAdapter.fromBoardState(boardState), [boardState]);
   const currentMoveText = lastMove
     ? `${boardState.history.length}. ${pieceDisplayName(lastMove.piece)} ${formatPosition(lastMove.from)}→${formatPosition(lastMove.to)}`
     : "初始局面";
@@ -153,7 +154,7 @@ export default function App() {
             </div>
 
             <div className="right-column">
-              <AIAnalysis analysis={mockAnalysis} />
+              <AIAnalysis analysis={analysisState} />
               <section className="panel coach-summary">
                 <span className="eyebrow">当前步说明</span>
                 <p>{currentSummary}</p>

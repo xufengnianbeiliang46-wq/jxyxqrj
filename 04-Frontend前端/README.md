@@ -84,6 +84,8 @@ npm run build
 - 棋盘模型工具函数测试。
 - 通过 `XiangQiEngineAdapter` 调用 `06-AI引擎` 的规则引擎接口。
 - 真实合法走法提示、执行移动、撤销移动和棋谱记录展示。
+- `EngineAnalysisAdapter` 将规则引擎状态转换为 AI 分析面板所需数据。
+- AI 面板当前显示局面事实和“等待AI分析”，预留 Pikafish 字段。
 
 ## 当前不包含
 
