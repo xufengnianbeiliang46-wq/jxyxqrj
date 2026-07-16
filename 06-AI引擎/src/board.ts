@@ -124,8 +124,11 @@ export class Board {
         from: { ...move.from },
         to: { ...move.to }
       },
+      from: { ...move.from },
+      to: { ...move.to },
       piece: { ...piece },
       captured: captured ? { ...captured } : null,
+      timestamp: Date.now(),
       previousSideToMove: this.sideToMove,
       previousMoveNumber: this.moveNumber
     };

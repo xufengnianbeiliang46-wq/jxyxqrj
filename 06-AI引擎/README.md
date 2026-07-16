@@ -63,6 +63,29 @@ npm run build
 - 基础将死判断。
 - 红黑方回合。
 - FEN 保存和加载。
+- 规则引擎接口层，可供 React、Electron、Backend 调用。
+
+## Engine API
+
+```ts
+import { XiangqiEngine } from "./src";
+
+const engine = new XiangqiEngine();
+const moves = engine.getLegalMoves({ x: 7, y: 7 });
+const record = engine.makeMove({ from: { x: 7, y: 7 }, to: { x: 4, y: 7 } });
+const state = engine.getBoardState();
+engine.undoMove();
+```
+
+主要接口：
+
+- `getLegalMoves(from?)`：获取当前玩家全部合法走法，传入坐标时只返回该棋子的合法走法。
+- `makeMove(move)`：执行合法走法，返回带起点、终点、棋子、吃子、时间、FEN 前后状态的 `MoveRecord`。
+- `undoMove()`：撤销上一步，返回被撤销的 `MoveRecord`，无历史时返回 `null`。
+- `getBoardState()`：返回当前玩家、历史棋步、棋盘快照、FEN、将军状态和结束状态。
+- `isCheck(color?)`：判断指定方是否被将军，默认判断当前行棋方。
+- `isGameOver()`：判断当前局面是否结束。
+- `getFEN()` / `loadFEN(fen)`：保存和加载局面。
 
 ## 当前不包含
 

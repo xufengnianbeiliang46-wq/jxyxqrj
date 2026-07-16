@@ -20,13 +20,37 @@ export interface Move {
 
 export interface MoveRecord {
   move: Move;
+  from: Position;
+  to: Position;
   piece: Piece;
   captured: Piece | null;
+  timestamp: number;
   previousSideToMove: Color;
   previousMoveNumber: number;
+  fenBefore?: string;
+  fenAfter?: string;
 }
 
 export interface GameState {
   sideToMove: Color;
   moveNumber: number;
+}
+
+export interface BoardCell {
+  position: Position;
+  piece: Piece | null;
+}
+
+export interface BoardState {
+  currentPlayer: Color;
+  moveNumber: number;
+  fen: string;
+  board: BoardCell[][];
+  history: MoveRecord[];
+  inCheck: {
+    red: boolean;
+    black: boolean;
+  };
+  gameOver: boolean;
+  winner: Color | null;
 }
