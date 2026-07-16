@@ -1,4 +1,4 @@
-export type PageKey = "home" | "analysis" | "library" | "training" | "settings";
+export type PageKey = "home" | "analysis" | "library" | "openings" | "training" | "settings";
 
 export type PieceSide = "red" | "black";
 

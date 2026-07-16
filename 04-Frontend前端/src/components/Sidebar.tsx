@@ -9,6 +9,7 @@ const navItems: Array<{ key: PageKey; label: string }> = [
   { key: "home", label: "首页" },
   { key: "analysis", label: "AI分析" },
   { key: "library", label: "棋谱库" },
+  { key: "openings", label: "开局库" },
   { key: "training", label: "训练模式" },
   { key: "settings", label: "设置" }
 ];
