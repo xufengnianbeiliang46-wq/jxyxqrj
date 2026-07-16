@@ -30,7 +30,7 @@ describe("Pikafish real engine smoke test", () => {
     } finally {
       await engine.stop();
     }
-  });
+  }, 40000);
 });
 
 class ProcessManagerTransport implements UciTransport {

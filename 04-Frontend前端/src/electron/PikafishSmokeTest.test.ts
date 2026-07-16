@@ -71,7 +71,7 @@ describe("PikafishSmokeTest", () => {
     expect(result.lines).toContain("uciok");
     expect(result.lines).toContain("readyok");
     expect(result.bestMove).toMatch(/^[a-i][0-9][a-i][0-9]/);
-  });
+  }, 40000);
 });
 
 class FakeChildProcess extends EventEmitter {

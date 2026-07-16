@@ -24,6 +24,7 @@ export function AIEnginePanel({
   onRestartAnalysis
 }: AIEnginePanelProps) {
   const isBusy = analysisStatus === "starting" || analysisStatus === "calculating";
+  const connected = runtimeStatus.running && (runtimeStatus.available ?? runtimeStatus.installed);
 
   return (
     <section className="panel engine-control-panel">
@@ -32,12 +33,14 @@ export function AIEnginePanel({
           <span className="eyebrow">AI引擎控制</span>
           <h3>Pikafish</h3>
         </div>
-        <span className={`engine-runtime-badge ${runtimeStatus.running ? "running" : "stopped"}`}>
-          {runtimeStatus.running ? "运行中" : runtimeStatus.installed ? "已安装" : "未安装"}
+        <span className={`engine-runtime-badge ${connected ? "running" : "stopped"}`}>
+          {connected ? "已连接" : runtimeStatus.installed ? "已安装" : "未安装"}
         </span>
       </div>
 
       <div className="engine-runtime-grid">
+        <span>连接</span>
+        <strong>{connected ? "已连接" : "未连接"}</strong>
         <span>版本</span>
         <strong>{runtimeStatus.version || "unknown"}</strong>
         <span>路径</span>
@@ -50,8 +53,10 @@ export function AIEnginePanel({
         <strong>{config.depth}</strong>
         <span>MultiPV</span>
         <strong>{config.multiPV}</strong>
-        <span>状态</span>
+        <span>分析状态</span>
         <strong>{engineStatusText(analysisStatus)}</strong>
+        <span>运行状态</span>
+        <strong>{runtimeStatus.running ? "运行中" : "未运行"}</strong>
         <span>错误</span>
         <code title={runtimeStatus.error}>{runtimeStatus.error || "无"}</code>
       </div>

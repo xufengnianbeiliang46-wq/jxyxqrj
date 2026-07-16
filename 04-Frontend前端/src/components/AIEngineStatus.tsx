@@ -10,6 +10,8 @@ interface AIEngineStatusProps {
 }
 
 export function AIEngineStatus({ runtimeStatus, analysisStatus, config, logs }: AIEngineStatusProps) {
+  const connected = runtimeStatus.running && (runtimeStatus.available ?? runtimeStatus.installed);
+
   return (
     <section className="panel engine-status-panel">
       <div className="panel-header">
@@ -17,12 +19,14 @@ export function AIEngineStatus({ runtimeStatus, analysisStatus, config, logs }: 
           <span className="eyebrow">AI引擎资源</span>
           <h3>Pikafish</h3>
         </div>
-        <span className={`engine-runtime-badge ${runtimeStatus.running ? "running" : "stopped"}`}>
-          {runtimeStatus.running ? "运行中" : runtimeStatus.installed ? "已安装" : "未安装"}
+        <span className={`engine-runtime-badge ${connected ? "running" : "stopped"}`}>
+          {connected ? "已连接" : runtimeStatus.installed ? "已安装" : "未安装"}
         </span>
       </div>
 
       <div className="engine-runtime-grid">
+        <span>连接</span>
+        <strong>{connected ? "已连接" : "未连接"}</strong>
         <span>版本</span>
         <strong>{runtimeStatus.version || "unknown"}</strong>
         <span>线程</span>
@@ -33,8 +37,10 @@ export function AIEngineStatus({ runtimeStatus, analysisStatus, config, logs }: 
         <strong>{config.depth}</strong>
         <span>MultiPV</span>
         <strong>{config.multiPV}</strong>
-        <span>运行状态</span>
+        <span>分析状态</span>
         <strong>{engineStatusText(analysisStatus)}</strong>
+        <span>运行状态</span>
+        <strong>{runtimeStatus.running ? "运行中" : "未运行"}</strong>
         <span>路径</span>
         <code title={runtimeStatus.path}>{runtimeStatus.path || config.path}</code>
         <span>错误</span>
