@@ -4,6 +4,7 @@ export type PageKey =
   | "engine-setup"
   | "engine-test"
   | "review"
+  | "review-report"
   | "library"
   | "openings"
   | "training"

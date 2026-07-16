@@ -27,6 +27,7 @@ import { AITestPage } from "./pages/AITestPage";
 import { EngineSetupPage } from "./pages/EngineSetupPage";
 import { OpeningLibrary } from "./pages/OpeningLibrary";
 import { ReviewCenter } from "./pages/ReviewCenter";
+import { ReviewReport } from "./pages/ReviewReport";
 import { TrainingCenter } from "./pages/TrainingCenter";
 import { ReviewEngine } from "./review/ReviewEngine";
 import { downloadReviewExport, type ReviewExportFormat } from "./review/ReviewExporter";
@@ -613,10 +614,16 @@ export default function App() {
   function handleExportReviewSession(session: ReviewSession, format: ReviewExportFormat) {
     try {
       downloadReviewExport(session, format);
-      setStatusMessage(`已导出${format.toUpperCase()}复盘报告：${formatGameTitle(session.game)}`);
+      setStatusMessage(format === "pdf" ? `已打开打印PDF报告：${formatGameTitle(session.game)}` : `已导出${format.toUpperCase()}复盘报告：${formatGameTitle(session.game)}`);
     } catch (error) {
       setStatusMessage(error instanceof Error ? error.message : "复盘报告导出失败");
     }
+  }
+
+  function handleOpenReviewFromReport(gameId: string) {
+    setActiveReviewGameId(gameId);
+    setActivePage("review");
+    setStatusMessage("已跳转到AI复盘中心");
   }
 
   return (
@@ -721,6 +728,14 @@ export default function App() {
               setBatchStatus("cancelled");
               setStatusMessage("AI复盘取消中");
             }}
+          />
+        ) : activePage === "review-report" ? (
+          <ReviewReport
+            sessions={savedReviewSessions}
+            activeGameId={activeReviewGameId}
+            onSelectGame={setActiveReviewGameId}
+            onOpenReview={handleOpenReviewFromReport}
+            onExportSession={handleExportReviewSession}
           />
         ) : activePage === "openings" ? (
           <OpeningLibrary
@@ -865,6 +880,7 @@ function PlaceholderPage({
     "engine-setup": [],
     "engine-test": [],
     review: [],
+    "review-report": [],
     library: [
       ["棋谱搜索", "按棋手、开局、赛事和标签筛选棋谱。"],
       ["导入导出", "预留 PGN/XQF/CBL 等格式入口。"],
@@ -902,6 +918,7 @@ function getPageTitle(page: PageKey) {
     "engine-setup": "AI引擎安装",
     "engine-test": "AI测试",
     review: "AI复盘中心",
+    "review-report": "专业复盘报告",
     library: "棋谱库",
     openings: "开局库",
     training: "AI训练中心",

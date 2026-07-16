@@ -11,6 +11,7 @@ const navItems: Array<{ key: PageKey; label: string }> = [
   { key: "engine-setup", label: "引擎安装" },
   { key: "engine-test", label: "AI测试" },
   { key: "review", label: "AI复盘" },
+  { key: "review-report", label: "复盘报告" },
   { key: "library", label: "棋谱库" },
   { key: "openings", label: "开局库" },
   { key: "training", label: "训练中心" },

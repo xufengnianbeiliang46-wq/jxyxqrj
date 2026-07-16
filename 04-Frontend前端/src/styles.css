@@ -1525,7 +1525,7 @@ button {
 }
 
 .review-history-list article div {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(5, 1fr);
 }
 
 .review-history-list article div button {
@@ -1577,6 +1577,31 @@ button {
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.review-evaluation-chart .curve-node,
+.review-report-curve .curve-node {
+  fill: #f0c466;
+  stroke: #21170c;
+  stroke-width: 0.7;
+  cursor: pointer;
+}
+
+.review-evaluation-chart .curve-node.blunder,
+.review-report-curve .curve-node.blunder {
+  fill: #bf3c32;
+}
+
+.review-evaluation-chart .curve-node.mistake,
+.review-report-curve .curve-node.mistake {
+  fill: #e08b52;
+}
+
+.review-evaluation-chart .curve-node.active,
+.review-report-curve .curve-node.active {
+  fill: #58b889;
+  stroke: #f7e4b7;
+  stroke-width: 1.2;
 }
 
 .review-task-actions {
@@ -1697,6 +1722,255 @@ button {
   display: grid;
   gap: 14px;
   align-content: start;
+}
+
+.review-training-panel {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(88, 184, 137, 0.2);
+  border-radius: 7px;
+  background: rgba(88, 184, 137, 0.06);
+}
+
+.review-training-panel h3,
+.review-training-panel p {
+  margin: 0;
+}
+
+.review-training-panel p,
+.review-training-hidden {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.review-training-choices {
+  display: grid;
+  gap: 8px;
+}
+
+.review-training-choices button,
+.review-training-submit,
+.review-report-actions button,
+.review-report-session-list button,
+.review-report-key-list button {
+  border: 1px solid rgba(216, 168, 79, 0.25);
+  border-radius: 7px;
+  color: var(--text);
+  background: rgba(216, 168, 79, 0.12);
+  cursor: pointer;
+}
+
+.review-training-choices button {
+  min-height: 34px;
+  padding: 0 10px;
+  text-align: left;
+}
+
+.review-training-choices button.active,
+.review-report-session-list button.active,
+.review-report-key-list button.active {
+  color: #1f160c;
+  background: linear-gradient(180deg, #e1b85f, #c79135);
+}
+
+.review-training-submit {
+  min-height: 36px;
+  color: #1f160c;
+  background: linear-gradient(180deg, #e1b85f, #c79135);
+  font-weight: 700;
+}
+
+.review-training-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.review-training-result {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.review-training-result.correct {
+  border: 1px solid rgba(88, 184, 137, 0.35);
+}
+
+.review-training-result.wrong {
+  border: 1px solid rgba(224, 139, 82, 0.35);
+}
+
+.review-report-page {
+  display: grid;
+  gap: 14px;
+}
+
+.review-report-header,
+.review-report-session-list,
+.review-report-main,
+.review-report-side {
+  padding: 14px;
+}
+
+.review-report-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.review-report-header h2,
+.review-report-header p,
+.review-report-side h3,
+.review-report-selected h3 {
+  margin: 0;
+}
+
+.review-report-header p,
+.review-report-key-list small,
+.review-report-selected p,
+.review-report-selected small {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.review-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.review-report-actions button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-weight: 700;
+}
+
+.review-report-actions button:first-child {
+  color: #1f160c;
+  background: linear-gradient(180deg, #e1b85f, #c79135);
+}
+
+.review-report-session-list {
+  display: grid;
+  gap: 10px;
+}
+
+.review-report-session-list > div {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.review-report-session-list button {
+  min-width: 220px;
+  min-height: 52px;
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.review-report-session-list small {
+  color: var(--muted);
+}
+
+.review-report-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 14px;
+  align-items: start;
+}
+
+.review-report-main,
+.review-report-side,
+.review-report-key-list {
+  display: grid;
+  gap: 14px;
+}
+
+.review-report-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.review-report-board-row {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.8fr) minmax(260px, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.review-report-board-row .chess-board-shell {
+  width: min(100%, 42vh, 430px);
+}
+
+.review-report-selected {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(216, 168, 79, 0.18);
+  border-radius: 7px;
+  background: rgba(216, 168, 79, 0.06);
+}
+
+.review-report-selected > strong {
+  color: #f0c466;
+  font-size: 24px;
+}
+
+.review-report-curve {
+  display: grid;
+  gap: 8px;
+  min-height: 168px;
+  padding: 12px;
+  border: 1px solid rgba(216, 168, 79, 0.16);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.review-report-curve svg {
+  width: 100%;
+  height: 138px;
+}
+
+.review-report-curve line {
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 0.8;
+}
+
+.review-report-curve polyline {
+  fill: none;
+  stroke: #58b889;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.review-report-key-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 3px;
+}
+
+.review-report-key-list button {
+  min-height: 72px;
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  text-align: left;
+}
+
+.review-report-key-list button.blunder {
+  border-color: rgba(191, 60, 50, 0.55);
+}
+
+.review-report-key-list button.mistake {
+  border-color: rgba(224, 139, 82, 0.5);
 }
 
 .review-detail h3,

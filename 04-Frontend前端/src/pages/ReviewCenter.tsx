@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BatchAnalysisProgress, BatchAnalysisStatus } from "../ai/BatchAnalysis";
 import { ChessBoard } from "../components/ChessBoard";
+import { ReviewScoreCurve, createEvaluationCurvePoints } from "../components/ReviewScoreCurve";
+import { ReviewTrainingPanel } from "../components/ReviewTrainingPanel";
 import { XiangQiEngineAdapter, type BoardState } from "../engine/XiangQiEngineAdapter";
 import type { GameRecord } from "../game/GameRecord";
 import {
@@ -58,7 +60,6 @@ export function ReviewCenter({
   const issueReviews = activeReviews.filter((review) => isReviewIssue(review.severity));
   const summary = activeSession?.analysisSummary ?? createReviewAnalysisSummary(activeReviews);
   const previewBoardState = useMemo(() => createPreviewBoardState(selectedReview, activeGame), [activeGame, selectedReview]);
-  const curvePoints = createEvaluationCurvePoints(activeReviews);
 
   useEffect(() => {
     if (!activeGameId && activeGame) {
@@ -139,6 +140,8 @@ export function ReviewCenter({
                   <div>
                     <button type="button" onClick={() => onExportSession(session, "json")}>JSON</button>
                     <button type="button" onClick={() => onExportSession(session, "pgn")}>PGN</button>
+                    <button type="button" onClick={() => onExportSession(session, "html")}>HTML</button>
+                    <button type="button" onClick={() => onExportSession(session, "pdf")}>PDF</button>
                     <button type="button" onClick={() => onDeleteSession(session)}>删除</button>
                   </div>
                 </article>
@@ -193,14 +196,11 @@ export function ReviewCenter({
             </div>
 
             <div className="review-evaluation-chart" aria-label="AI评分曲线">
-              {curvePoints ? (
-                <svg viewBox="0 0 100 44" role="img">
-                  <line x1="0" y1="22" x2="100" y2="22" />
-                  <polyline points={curvePoints} />
-                </svg>
-              ) : (
-                <span>等待复盘数据</span>
-              )}
+              <ReviewScoreCurve
+                reviews={activeReviews}
+                selectedMoveNumber={selectedReview?.moveNumber ?? null}
+                onSelectMove={setSelectedMoveNumber}
+              />
             </div>
 
             <div className="review-timeline-strip">
@@ -270,6 +270,8 @@ export function ReviewCenter({
               </div>
             )}
           </div>
+
+          <ReviewTrainingPanel review={selectedReview} />
         </aside>
       </div>
     </section>
@@ -359,25 +361,7 @@ export function formatEvaluationChange(review: ReviewRecord): string {
   return `${review.evaluationBefore} → ${review.evaluationAfter} (${sign}${delta})`;
 }
 
-export function createEvaluationCurvePoints(reviews: ReviewRecord[]): string | null {
-  if (reviews.length === 0) {
-    return null;
-  }
-
-  const values = sortReviewsByMove(reviews).map((review) => review.evaluationAfter);
-  const min = Math.min(...values, 0);
-  const max = Math.max(...values, 0);
-  const range = Math.max(max - min, 1);
-
-  return values
-    .map((value, index) => {
-      const x = values.length === 1 ? 50 : (index / (values.length - 1)) * 100;
-      const y = 40 - ((value - min) / range) * 36;
-
-      return `${roundChartNumber(x)},${roundChartNumber(y)}`;
-    })
-    .join(" ");
-}
+export { createEvaluationCurvePoints };
 
 export function batchStatusLabel(status: BatchAnalysisStatus): string {
   const labels: Record<BatchAnalysisStatus, string> = {
@@ -404,8 +388,4 @@ function createPreviewBoardState(review: ReviewRecord | null, game: GameRecord |
   } catch {
     return null;
   }
-}
-
-function roundChartNumber(value: number): string {
-  return value.toFixed(2).replace(/\.?0+$/, "");
 }
