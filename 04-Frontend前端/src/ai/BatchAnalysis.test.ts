@@ -9,7 +9,7 @@ describe("BatchAnalysis", () => {
   it("analyzes game moves sequentially and classifies move quality", async () => {
     const adapter = new SequenceEngineAdapter([
       createResult("fen-0", 20),
-      createResult("fen-1", -340)
+      createResult("fen-1", 340)
     ]);
     const batch = new BatchAnalysis(adapter, new AnalysisCache(new MemoryStorage()));
     const progress: BatchAnalysisProgress[] = [];
@@ -32,7 +32,7 @@ describe("BatchAnalysis", () => {
       userMove: "马8进7",
       severity: "blunder",
       evaluationBefore: 20,
-      evaluationAfter: -340
+      evaluationAfter: 340
     });
     expect(progress[progress.length - 1]).toMatchObject({ status: "completed", currentMove: 2 });
   });
@@ -74,10 +74,12 @@ describe("BatchAnalysis", () => {
   });
 
   it("labels evaluation drops with professional review severities", () => {
+    expect(classifyEvaluationDelta(140)).toBe("best");
+    expect(classifyEvaluationDelta(60)).toBe("excellent");
     expect(classifyEvaluationDelta(20)).toBe("good");
     expect(classifyEvaluationDelta(-41)).toBe("inaccuracy");
     expect(classifyEvaluationDelta(-150)).toBe("mistake");
-    expect(classifyEvaluationDelta(-300)).toBe("blunder");
+    expect(classifyEvaluationDelta(-301)).toBe("blunder");
   });
 });
 

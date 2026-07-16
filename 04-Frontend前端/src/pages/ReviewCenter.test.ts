@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
+import type { GameRecord } from "../game/GameRecord";
 import { createReviewRecord } from "../review/ReviewRecord";
-import { batchStatusLabel, filterReviewsByGame, formatEvaluationChange, reviewSeverityLabel } from "./ReviewCenter";
+import {
+  batchStatusLabel,
+  createEvaluationCurvePoints,
+  filterReviewsByGame,
+  formatEvaluationChange,
+  mergeReviewGames,
+  reviewSeverityLabel
+} from "./ReviewCenter";
 
 describe("ReviewCenter helpers", () => {
   const reviews = [
@@ -44,9 +52,49 @@ describe("ReviewCenter helpers", () => {
   });
 
   it("formats severity labels and evaluation changes", () => {
+    expect(reviewSeverityLabel("best")).toBe("最佳");
+    expect(reviewSeverityLabel("excellent")).toBe("优秀");
     expect(reviewSeverityLabel("blunder")).toBe("严重失误");
     expect(reviewSeverityLabel("mistake")).toBe("错着");
     expect(formatEvaluationChange(reviews[1])).toBe("12 → -240 (-252)");
+  });
+
+  it("creates a compact evaluation curve from review scores", () => {
+    expect(createEvaluationCurvePoints(filterReviewsByGame(reviews, "game-a"))).toBe("0,4 100,40");
+    expect(createEvaluationCurvePoints([])).toBeNull();
+  });
+
+  it("merges saved games with review session games", () => {
+    const savedGame = createGame("game-a", "2026-07-16T00:00:00.000Z");
+    const sessionGame = createGame("game-c", "2026-07-17T00:00:00.000Z");
+    const merged = mergeReviewGames([savedGame], [
+      {
+        id: "review-session-game-c",
+        game: sessionGame,
+        reviews: [],
+        analysisSummary: {
+          totalMoves: 0,
+          best: 0,
+          excellent: 0,
+          good: 0,
+          inaccuracy: 0,
+          mistake: 0,
+          blunder: 0,
+          issueCount: 0,
+          averageLoss: 0,
+          startEvaluation: 0,
+          finalEvaluation: 0,
+          biggestSwing: 0,
+          engineName: "Pikafish",
+          depth: 18,
+          createdAt: "2026-07-17T00:00:00.000Z"
+        },
+        createdAt: "2026-07-17T00:00:00.000Z",
+        updatedAt: "2026-07-17T00:00:00.000Z"
+      }
+    ]);
+
+    expect(merged.map((game) => game.id)).toEqual(["game-c", "game-a"]);
   });
 
   it("formats batch analysis task statuses", () => {
@@ -58,3 +106,17 @@ describe("ReviewCenter helpers", () => {
     expect(batchStatusLabel("failed")).toBe("错误");
   });
 });
+
+function createGame(id: string, createdAt: string): GameRecord {
+  return {
+    id,
+    createdAt,
+    redPlayerName: "红方",
+    blackPlayerName: "黑方",
+    currentFen: "fen-current",
+    initialFen: "fen-initial",
+    moves: [],
+    result: "ongoing",
+    note: "页面测试"
+  };
+}

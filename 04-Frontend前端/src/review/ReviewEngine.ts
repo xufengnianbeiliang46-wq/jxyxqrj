@@ -3,7 +3,7 @@ import type { MoveRecord, Piece, PieceType } from "../engine/XiangQiEngineAdapte
 import { XiangQiEngineAdapter } from "../engine/XiangQiEngineAdapter";
 import type { GameRecord } from "../game/GameRecord";
 import { moveRecordToNotation } from "../game/MoveNotation";
-import { createReviewRecord, type ReviewRecord, type ReviewSeverity } from "./ReviewRecord";
+import { classifyReviewSeverity, createReviewRecord, type ReviewRecord, type ReviewSeverity } from "./ReviewRecord";
 
 const pieceValues: Record<PieceType, number> = {
   king: 10000,
@@ -39,7 +39,10 @@ export class ReviewEngine {
           depth
         });
         const evaluationAfter = scoreToCentipawns(aiAnalysis) ?? fallbackReview.evaluationAfter;
-        const severity = severityFromEvaluationDelta(evaluationAfter - previousEvaluation);
+        const moveRecord = game.moves[fallbackReview.moveNumber - 1];
+        const evaluationDelta = evaluationAfter - previousEvaluation;
+        const moverPerspectiveDelta = moveRecord?.piece.color === "black" ? -evaluationDelta : evaluationDelta;
+        const severity = severityFromEvaluationDelta(moverPerspectiveDelta);
 
         reviews.push({
           ...fallbackReview,
@@ -101,35 +104,11 @@ function calculateMoveQuality(record: MoveRecord, nextRecord?: MoveRecord): numb
 }
 
 function severityFromDelta(delta: number): ReviewSeverity {
-  if (delta <= -400) {
-    return "blunder";
-  }
-
-  if (delta <= -180) {
-    return "mistake";
-  }
-
-  if (delta < -40) {
-    return "inaccuracy";
-  }
-
-  return "good";
+  return classifyReviewSeverity(delta);
 }
 
 function severityFromEvaluationDelta(delta: number): ReviewSeverity {
-  if (delta <= -300) {
-    return "blunder";
-  }
-
-  if (delta <= -150) {
-    return "mistake";
-  }
-
-  if (delta < -40) {
-    return "inaccuracy";
-  }
-
-  return "good";
+  return classifyReviewSeverity(delta);
 }
 
 function chooseBestMove(game: GameRecord, record: MoveRecord, severity: ReviewSeverity, userMove: string): string {

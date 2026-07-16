@@ -1,6 +1,6 @@
 import type { GameRecord } from "../game/GameRecord";
 import { moveRecordToNotation } from "../game/MoveNotation";
-import { createReviewRecord, type ReviewRecord, type ReviewSeverity } from "../review/ReviewRecord";
+import { classifyReviewSeverity, createReviewRecord, type ReviewRecord, type ReviewSeverity } from "../review/ReviewRecord";
 import { AnalysisCache } from "./AnalysisCache";
 import type { EngineAdapter, EngineAnalysisRequest, EngineAnalysisResult } from "./EngineAdapter";
 
@@ -93,7 +93,9 @@ export class BatchAnalysis {
       }
 
       const evaluationAfter = scoreToCentipawns(analysis) ?? previousEvaluation;
-      const severity = classifyEvaluationDelta(evaluationAfter - previousEvaluation);
+      const evaluationDelta = evaluationAfter - previousEvaluation;
+      const moverPerspectiveDelta = move.piece.color === "red" ? evaluationDelta : -evaluationDelta;
+      const severity = classifyEvaluationDelta(moverPerspectiveDelta);
       const review = createReviewRecord({
         gameId: game.id,
         moveNumber: index + 1,
@@ -182,19 +184,7 @@ export class BatchAnalysis {
 }
 
 export function classifyEvaluationDelta(delta: number): ReviewSeverity {
-  if (delta <= -300) {
-    return "blunder";
-  }
-
-  if (delta <= -150) {
-    return "mistake";
-  }
-
-  if (delta < -40) {
-    return "inaccuracy";
-  }
-
-  return "good";
+  return classifyReviewSeverity(delta);
 }
 
 function scoreToCentipawns(analysis: EngineAnalysisResult): number | null {

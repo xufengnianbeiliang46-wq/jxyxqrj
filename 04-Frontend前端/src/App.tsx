@@ -29,7 +29,9 @@ import { OpeningLibrary } from "./pages/OpeningLibrary";
 import { ReviewCenter } from "./pages/ReviewCenter";
 import { TrainingCenter } from "./pages/TrainingCenter";
 import { ReviewEngine } from "./review/ReviewEngine";
+import { downloadReviewExport, type ReviewExportFormat } from "./review/ReviewExporter";
 import { ReviewRepository } from "./review/ReviewRepository";
+import type { ReviewSession } from "./review/ReviewRecord";
 import { TrainingGenerator } from "./training/TrainingGenerator";
 import { TrainingRepository } from "./training/TrainingRepository";
 import { calculateTrainingStatistics } from "./training/TrainingTask";
@@ -92,6 +94,7 @@ export default function App() {
   const savedTrainingTasks = useMemo(() => trainingRepository.listTasks(), [trainingRepository, savedTrainingVersion]);
   const trainingStatistics = useMemo(() => calculateTrainingStatistics(savedTrainingTasks), [savedTrainingTasks]);
   const savedReviews = useMemo(() => reviewRepository.listReviews(), [reviewRepository, savedReviewsVersion]);
+  const savedReviewSessions = useMemo(() => reviewRepository.listReviewSessions(), [reviewRepository, savedReviewsVersion]);
   const currentMoveText = lastMove
     ? `${boardState.history.length}. ${pieceDisplayName(lastMove.piece)} ${formatPosition(lastMove.from)}→${formatPosition(lastMove.to)}`
     : "初始局面";
@@ -578,7 +581,10 @@ export default function App() {
         return;
       }
 
-      reviewRepository.saveReview(reviews);
+      reviewRepository.saveReviewSession(game, reviews, {
+        engineName: "Pikafish",
+        depth: engineConfig.depth
+      });
       setSavedReviewsVersion((version) => version + 1);
       setActiveReviewGameId(game.id);
       setActivePage("review");
@@ -586,12 +592,30 @@ export default function App() {
       setStatusMessage(`已完成复盘：${formatGameTitle(game)}，共 ${reviews.length} 步`);
     } catch (error) {
       const fallbackReviews = reviewEngine.analyzeGame(game);
-      reviewRepository.saveReview(fallbackReviews);
+      reviewRepository.saveReviewSession(game, fallbackReviews, {
+        engineName: "规则模拟",
+        depth: null
+      });
       setSavedReviewsVersion((version) => version + 1);
       setActiveReviewGameId(game.id);
       setActivePage("review");
       setBatchStatus("failed");
       setStatusMessage(error instanceof Error ? `AI复盘失败，已使用规则复盘：${error.message}` : "AI复盘失败，已使用规则复盘");
+    }
+  }
+
+  function handleDeleteReviewSession(session: ReviewSession) {
+    reviewRepository.deleteReviewSession(session.id);
+    setSavedReviewsVersion((version) => version + 1);
+    setStatusMessage(`已删除复盘记录：${formatGameTitle(session.game)}`);
+  }
+
+  function handleExportReviewSession(session: ReviewSession, format: ReviewExportFormat) {
+    try {
+      downloadReviewExport(session, format);
+      setStatusMessage(`已导出${format.toUpperCase()}复盘报告：${formatGameTitle(session.game)}`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "复盘报告导出失败");
     }
   }
 
@@ -674,9 +698,12 @@ export default function App() {
           <ReviewCenter
             games={savedGames}
             reviews={savedReviews}
+            sessions={savedReviewSessions}
             activeGameId={activeReviewGameId}
             onSelectGame={setActiveReviewGameId}
             onAnalyzeGame={handleAnalyzeSavedGameReview}
+            onDeleteSession={handleDeleteReviewSession}
+            onExportSession={handleExportReviewSession}
             batchProgress={batchProgress}
             batchStatus={batchStatus}
             onPauseBatch={() => {

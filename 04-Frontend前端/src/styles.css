@@ -1411,33 +1411,63 @@ button {
   border-color: rgba(216, 168, 79, 0.25);
 }
 
-.review-toolbar {
-  display: grid;
-  grid-template-columns: minmax(280px, 1fr) minmax(0, 560px);
-  align-items: end;
+.review-command-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 18px;
+  padding: 16px;
 }
 
-.review-toolbar h2 {
+.review-command-strip h2 {
   margin: 3px 0 0;
 }
 
-.review-toolbar p {
+.review-command-strip p {
   margin: 8px 0 0;
   color: var(--muted);
 }
 
-.review-game-list {
-  display: flex;
-  justify-content: flex-end;
+.review-professional-layout {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 360px;
+  gap: 14px;
+  align-items: start;
+}
+
+.review-left-panel,
+.review-right-panel,
+.review-board-panel,
+.review-curve-panel {
+  padding: 14px;
+}
+
+.review-center-stack {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.review-game-list,
+.review-history-list,
+.review-history-list article,
+.review-history-list article div {
+  display: grid;
   gap: 8px;
-  overflow-x: auto;
+}
+
+.review-game-list.vertical {
+  max-height: 310px;
+  overflow-y: auto;
+  padding-right: 3px;
 }
 
 .review-game-list button,
-.review-timeline .panel-header button,
+.review-history-list article,
+.review-history-list article button,
 .review-step,
-.review-issue-list button {
+.review-issue-list button,
+.review-task-actions button {
   border: 1px solid rgba(216, 168, 79, 0.25);
   border-radius: 7px;
   color: var(--text);
@@ -1446,15 +1476,61 @@ button {
 }
 
 .review-game-list button {
-  flex: 0 0 auto;
-  min-height: 34px;
-  padding: 0 12px;
+  min-height: 58px;
+  display: grid;
+  gap: 5px;
+  padding: 9px 10px;
+  text-align: left;
+}
+
+.review-game-list button small,
+.review-history-list small {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .review-game-list button.active,
-.review-game-list button:hover {
+.review-game-list button:hover,
+.review-history-list article.active {
   color: #1f160c;
   background: linear-gradient(180deg, #e1b85f, #c79135);
+}
+
+.review-history-list {
+  margin-top: 16px;
+}
+
+.review-history-list p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.review-history-list article {
+  padding: 9px;
+}
+
+.review-history-list article > button {
+  display: grid;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.review-history-list article.active > button,
+.review-history-list article.active small {
+  color: #1f160c;
+}
+
+.review-history-list article div {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.review-history-list article div button {
+  min-height: 28px;
+  font-size: 12px;
 }
 
 .review-summary-grid {
@@ -1463,15 +1539,44 @@ button {
   gap: 12px;
 }
 
-.review-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px 260px;
-  gap: 14px;
-  align-items: start;
+.review-summary-grid.compact {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.review-timeline {
-  padding: 14px;
+.review-board-preview .chess-board-shell {
+  width: min(100%, 52vh, 560px);
+}
+
+.review-evaluation-chart {
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+  border: 1px solid rgba(216, 168, 79, 0.16);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.review-evaluation-chart span {
+  color: var(--muted);
+}
+
+.review-evaluation-chart svg {
+  width: 100%;
+  height: 120px;
+}
+
+.review-evaluation-chart line {
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 0.8;
+}
+
+.review-evaluation-chart polyline {
+  fill: none;
+  stroke: #58b889;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .review-task-actions {
@@ -1481,13 +1586,18 @@ button {
   gap: 8px;
 }
 
-.review-timeline .panel-header button {
+.review-task-actions button {
   min-height: 36px;
   padding: 0 14px;
   font-weight: 700;
 }
 
-.review-timeline .panel-header button:disabled {
+.review-task-actions button:first-child {
+  color: #1f160c;
+  background: linear-gradient(180deg, #e1b85f, #c79135);
+}
+
+.review-task-actions button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -1523,6 +1633,12 @@ button {
   border-radius: inherit;
   background: linear-gradient(90deg, #58b889, #e1b85f);
   transition: width 180ms ease;
+}
+
+.review-timeline-strip {
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 3px;
 }
 
 .review-step {
@@ -1567,8 +1683,17 @@ button {
   border-color: rgba(191, 60, 50, 0.54);
 }
 
+.review-step.best {
+  border-color: rgba(88, 184, 137, 0.56);
+}
+
+.review-step.excellent {
+  border-color: rgba(100, 172, 229, 0.44);
+}
+
 .review-detail,
-.review-issues {
+.review-issues,
+.review-right-panel {
   display: grid;
   gap: 14px;
   align-content: start;
