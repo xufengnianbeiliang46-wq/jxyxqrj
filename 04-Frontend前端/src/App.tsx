@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnalysisQueue } from "./ai/AnalysisQueue";
 import { type EngineAnalysisResult, PikafishEngineAdapter } from "./ai/EngineAdapter";
+import { createRendererUciTransport } from "./ai/ElectronUciTransport";
+import { defaultEngineConfig } from "./ai/engine.config";
 import { PikafishEngine } from "./ai/PikafishEngine";
 import { AIAnalysis } from "./components/AIAnalysis";
 import { ChessBoard } from "./components/ChessBoard";
@@ -31,7 +33,9 @@ export default function App() {
   const openingRepository = useMemo(() => new OpeningRepository(), []);
   const trainingRepository = useMemo(() => new TrainingRepository(), []);
   const reviewRepository = useMemo(() => new ReviewRepository(), []);
-  const aiEngineAdapter = useMemo(() => new PikafishEngineAdapter(new PikafishEngine()), []);
+  const engineConfig = defaultEngineConfig;
+  const uciTransport = useMemo(() => createRendererUciTransport(), []);
+  const aiEngineAdapter = useMemo(() => new PikafishEngineAdapter(new PikafishEngine(uciTransport)), [uciTransport]);
   const reviewEngine = useMemo(() => new ReviewEngine(aiEngineAdapter), [aiEngineAdapter]);
   const analysisQueue = useMemo(() => new AnalysisQueue(aiEngineAdapter), [aiEngineAdapter]);
   const [activePage, setActivePage] = useState<PageKey>("home");
@@ -43,13 +47,21 @@ export default function App() {
   const [savedReviewsVersion, setSavedReviewsVersion] = useState(0);
   const [activeReviewGameId, setActiveReviewGameId] = useState<string | null>(null);
   const [aiAnalysisResult, setAiAnalysisResult] = useState<EngineAnalysisResult | null>(null);
+  const [engineStatus, setEngineStatus] = useState<"idle" | "starting" | "calculating" | "completed" | "error">("idle");
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
 
   const lastMove = boardState.history.length > 0 ? boardState.history[boardState.history.length - 1] : null;
   const activeAiAnalysis = aiAnalysisResult?.fen === boardState.fen ? aiAnalysisResult : null;
-  const analysisState = useMemo(() => EngineAnalysisAdapter.fromBoardState(boardState, activeAiAnalysis), [boardState, activeAiAnalysis]);
+  const analysisState = useMemo(
+    () =>
+      EngineAnalysisAdapter.fromBoardState(boardState, activeAiAnalysis, {
+        engineStatus,
+        config: engineConfig
+      }),
+    [boardState, activeAiAnalysis, engineStatus, engineConfig]
+  );
   const savedGames = useMemo(() => gameRepository.listGames(), [gameRepository, savedGamesVersion]);
   const savedOpenings = useMemo(() => openingRepository.listOpenings(), [openingRepository, savedOpeningsVersion]);
   const savedTrainingTasks = useMemo(() => trainingRepository.listTasks(), [trainingRepository, savedTrainingVersion]);
@@ -144,20 +156,24 @@ export default function App() {
   }
 
   async function handleStartAnalysis() {
+    setEngineStatus("starting");
     setStatusMessage("Pikafish分析任务已加入队列");
 
     const task = analysisQueue.addTask({
       fen: boardState.fen,
-      depth: 16
+      depth: engineConfig.depth
     });
 
+    setEngineStatus("calculating");
     void analysisQueue.processQueue();
 
     try {
       const result = await task.promise;
       setAiAnalysisResult(result);
+      setEngineStatus("completed");
       setStatusMessage(`Pikafish分析完成：${result.bestMove ?? "暂无最佳走法"}`);
     } catch (error) {
+      setEngineStatus("error");
       setStatusMessage(error instanceof Error ? error.message : "Pikafish分析失败");
     }
   }

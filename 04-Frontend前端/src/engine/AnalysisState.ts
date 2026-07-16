@@ -26,5 +26,9 @@ export interface AnalysisState {
   principalVariation: PrincipalVariationLine[];
   statusText: string;
   source: "rules-engine" | "pikafish-pending" | "pikafish";
+  engineStatus: "idle" | "starting" | "calculating" | "completed" | "error";
+  configuredDepth: number;
+  engineThreads: number;
+  engineHash: number;
   lastMovePiece: Piece | null;
 }

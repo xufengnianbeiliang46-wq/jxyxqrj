@@ -23,6 +23,8 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
       <section className="panel">
         <span className="eyebrow">当前局面</span>
         <div className="position-facts">
+          <span>引擎状态</span>
+          <strong>{engineStatusLabel(analysis.engineStatus)}</strong>
           <span>当前玩家</span>
           <strong>{analysis.currentPlayer === "red" ? "红方" : "黑方"}</strong>
           <span>红方棋子</span>
@@ -50,6 +52,18 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
         <section className="metric-card">
           <span>搜索深度</span>
           <strong>{analysis.depth === null ? "等待AI" : `Depth ${analysis.depth}`}</strong>
+        </section>
+        <section className="metric-card">
+          <span>配置深度</span>
+          <strong>Depth {analysis.configuredDepth}</strong>
+        </section>
+        <section className="metric-card">
+          <span>CPU线程</span>
+          <strong>{analysis.engineThreads}</strong>
+        </section>
+        <section className="metric-card">
+          <span>Hash大小</span>
+          <strong>{analysis.engineHash} MB</strong>
         </section>
         <section className="metric-card">
           <span>思考时间</span>
@@ -89,4 +103,16 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
       </section>
     </aside>
   );
+}
+
+function engineStatusLabel(status: AnalysisState["engineStatus"]): string {
+  const labels: Record<AnalysisState["engineStatus"], string> = {
+    idle: "待机",
+    starting: "启动中",
+    calculating: "计算中",
+    completed: "完成",
+    error: "异常"
+  };
+
+  return labels[status];
 }
