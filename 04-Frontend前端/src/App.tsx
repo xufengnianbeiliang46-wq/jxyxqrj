@@ -6,8 +6,10 @@ import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { EngineAnalysisAdapter } from "./engine/EngineAnalysisAdapter";
 import { XiangQiEngineAdapter, formatPosition, pieceDisplayName, type BoardState, type Piece, type Position } from "./engine/XiangQiEngineAdapter";
+import { downloadGameExport } from "./game/GameExporter";
 import { createGameRecord, type GameRecord } from "./game/GameRecord";
 import { GameRepository } from "./game/GameRepository";
+import { GameLibrary } from "./pages/GameLibrary";
 import type { PageKey } from "./types";
 
 export default function App() {
@@ -128,7 +130,7 @@ export default function App() {
     setStatusMessage(`已保存棋谱：${formatGameTitle(game)}`);
   }
 
-  function handleLoadGame() {
+  function handleLoadLatestGame() {
     const latestGame = gameRepository.listGames()[0];
 
     if (!latestGame) {
@@ -136,15 +138,42 @@ export default function App() {
       return;
     }
 
+    restoreGame(latestGame);
+  }
+
+  function handleLoadLibraryGame(game: GameRecord) {
+    if (restoreGame(game)) {
+      setActivePage("analysis");
+    }
+  }
+
+  function handleDeleteGame(game: GameRecord) {
+    gameRepository.deleteGame(game.id);
+    setSavedGamesVersion((version) => version + 1);
+    setStatusMessage(`已删除棋谱：${formatGameTitle(game)}`);
+  }
+
+  function handleExportGame(game: GameRecord) {
     try {
-      const restoredState = engine.replayMoves(latestGame.initialFen, latestGame.moves);
+      downloadGameExport(game);
+      setStatusMessage(`已导出棋谱：${formatGameTitle(game)}`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "棋谱导出失败");
+    }
+  }
+
+  function restoreGame(game: GameRecord): boolean {
+    try {
+      const restoredState = engine.replayMoves(game.initialFen, game.moves);
       setBoardState(restoredState);
-      setInitialFen(latestGame.initialFen);
+      setInitialFen(game.initialFen);
       setSelectedPosition(null);
       setLegalTargets([]);
-      setStatusMessage(`已加载棋谱：${formatGameTitle(latestGame)}`);
+      setStatusMessage(`已加载棋谱：${formatGameTitle(game)}`);
+      return true;
     } catch (error) {
       setStatusMessage(error instanceof Error ? error.message : "棋谱加载失败");
+      return false;
     }
   }
 
@@ -193,7 +222,7 @@ export default function App() {
                 records={boardState.history}
                 onUndo={handleUndo}
                 onSaveGame={handleSaveGame}
-                onLoadGame={handleLoadGame}
+                onLoadGame={handleLoadLatestGame}
                 canLoadGame={savedGames.length > 0}
               />
             </div>
@@ -206,6 +235,13 @@ export default function App() {
               </section>
             </div>
           </section>
+        ) : activePage === "library" ? (
+          <GameLibrary
+            games={savedGames}
+            onLoadGame={handleLoadLibraryGame}
+            onDeleteGame={handleDeleteGame}
+            onExportGame={handleExportGame}
+          />
         ) : (
           <PlaceholderPage page={activePage} onFeedback={setStatusMessage} />
         )}

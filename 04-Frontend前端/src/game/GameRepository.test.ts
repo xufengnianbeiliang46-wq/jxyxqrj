@@ -4,6 +4,31 @@ import { createGameRecord } from "./GameRecord";
 import { GameRepository, MemoryGameStorage } from "./GameRepository";
 
 describe("GameRepository", () => {
+  it("creates multiple game records and lists newest first", () => {
+    const repository = new GameRepository(new MemoryGameStorage());
+    const olderGame = {
+      ...createPlayedGame(),
+      id: "game-older",
+      redPlayerName: "许银川",
+      createdAt: "2026-01-05T08:00:00.000Z"
+    };
+    const newerGame = {
+      ...createPlayedGame(),
+      id: "game-newer",
+      blackPlayerName: "王天一",
+      createdAt: "2026-01-06T08:00:00.000Z"
+    };
+
+    repository.saveGame(olderGame);
+    repository.saveGame(newerGame);
+
+    const games = repository.listGames();
+
+    expect(games).toHaveLength(2);
+    expect(games[0].id).toBe("game-newer");
+    expect(games[1].id).toBe("game-older");
+  });
+
   it("saves, lists, loads, and deletes a game record", () => {
     const repository = new GameRepository(new MemoryGameStorage());
     const game = createPlayedGame();
