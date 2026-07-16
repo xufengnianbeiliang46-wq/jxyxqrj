@@ -6,18 +6,24 @@ import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { EngineAnalysisAdapter } from "./engine/EngineAnalysisAdapter";
 import { XiangQiEngineAdapter, formatPosition, pieceDisplayName, type BoardState, type Piece, type Position } from "./engine/XiangQiEngineAdapter";
+import { createGameRecord, type GameRecord } from "./game/GameRecord";
+import { GameRepository } from "./game/GameRepository";
 import type { PageKey } from "./types";
 
 export default function App() {
   const engine = useMemo(() => new XiangQiEngineAdapter(), []);
+  const gameRepository = useMemo(() => new GameRepository(), []);
   const [activePage, setActivePage] = useState<PageKey>("home");
   const [boardState, setBoardState] = useState<BoardState>(() => engine.getBoardState());
+  const [initialFen, setInitialFen] = useState(() => engine.getBoardState().fen);
+  const [savedGamesVersion, setSavedGamesVersion] = useState(0);
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
 
   const lastMove = boardState.history.length > 0 ? boardState.history[boardState.history.length - 1] : null;
   const analysisState = useMemo(() => EngineAnalysisAdapter.fromBoardState(boardState), [boardState]);
+  const savedGames = useMemo(() => gameRepository.listGames(), [gameRepository, savedGamesVersion]);
   const currentMoveText = lastMove
     ? `${boardState.history.length}. ${pieceDisplayName(lastMove.piece)} ${formatPosition(lastMove.from)}→${formatPosition(lastMove.to)}`
     : "初始局面";
@@ -106,6 +112,42 @@ export default function App() {
     setStatusMessage(result.success ? "已撤销上一步" : result.error ?? "没有可撤销的棋步");
   }
 
+  function handleSaveGame() {
+    const game = createGameRecord({
+      redPlayerName: "红方",
+      blackPlayerName: "黑方",
+      initialFen,
+      currentFen: boardState.fen,
+      moves: boardState.history,
+      result: getGameResult(boardState),
+      note: "前端本地棋谱"
+    });
+
+    gameRepository.saveGame(game);
+    setSavedGamesVersion((version) => version + 1);
+    setStatusMessage(`已保存棋谱：${formatGameTitle(game)}`);
+  }
+
+  function handleLoadGame() {
+    const latestGame = gameRepository.listGames()[0];
+
+    if (!latestGame) {
+      setStatusMessage("暂无可加载棋谱");
+      return;
+    }
+
+    try {
+      const restoredState = engine.replayMoves(latestGame.initialFen, latestGame.moves);
+      setBoardState(restoredState);
+      setInitialFen(latestGame.initialFen);
+      setSelectedPosition(null);
+      setLegalTargets([]);
+      setStatusMessage(`已加载棋谱：${formatGameTitle(latestGame)}`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "棋谱加载失败");
+    }
+  }
+
   return (
     <div className="app-shell">
       <Sidebar activePage={activePage} onPageChange={setActivePage} />
@@ -150,6 +192,9 @@ export default function App() {
               <MoveList
                 records={boardState.history}
                 onUndo={handleUndo}
+                onSaveGame={handleSaveGame}
+                onLoadGame={handleLoadGame}
+                canLoadGame={savedGames.length > 0}
               />
             </div>
 
@@ -169,6 +214,26 @@ export default function App() {
       <StatusBar message={statusMessage} currentMoveText={currentMoveText} />
     </div>
   );
+}
+
+function getGameResult(boardState: BoardState): GameRecord["result"] {
+  if (!boardState.gameOver) {
+    return "ongoing";
+  }
+
+  if (boardState.winner === "red") {
+    return "red-win";
+  }
+
+  if (boardState.winner === "black") {
+    return "black-win";
+  }
+
+  return "draw";
+}
+
+function formatGameTitle(game: GameRecord): string {
+  return `${game.redPlayerName} 对 ${game.blackPlayerName} · ${game.moves.length}步`;
 }
 
 function isLegalTarget(position: Position, legalTargets: Position[]): boolean {

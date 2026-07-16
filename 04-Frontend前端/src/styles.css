@@ -138,6 +138,13 @@ button {
   gap: 10px;
 }
 
+.move-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .top-actions button,
 .move-controls button {
   min-height: 36px;
@@ -403,7 +410,7 @@ button {
   width: 100%;
   min-height: 38px;
   display: grid;
-  grid-template-columns: 28px 14px 74px 1fr 92px;
+  grid-template-columns: 28px 14px 90px 1fr 92px;
   align-items: center;
   gap: 8px;
   padding: 0 10px;

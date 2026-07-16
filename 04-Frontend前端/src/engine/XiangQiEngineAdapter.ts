@@ -72,6 +72,20 @@ export class XiangQiEngineAdapter {
     this.engine.loadFEN(fen);
     return this.getBoardState();
   }
+
+  replayMoves(initialFen: string, records: MoveRecord[]): BoardState {
+    this.engine.loadFEN(initialFen);
+
+    for (const record of records) {
+      const result = this.makeMove(record.from, record.to);
+
+      if (!result.success) {
+        throw new Error(result.error ?? "棋谱恢复失败");
+      }
+    }
+
+    return this.getBoardState();
+  }
 }
 
 export function formatPosition(position: Position): string {
@@ -100,4 +114,4 @@ export function pieceDisplayName(piece: Piece): string {
   return `${pieceColorLabel(piece.color)}${pieceTypeLabel(piece.type)}`;
 }
 
-export type { BoardCell, BoardState, Color, Move, MoveRecord, Piece, Position };
+export type { BoardCell, BoardState, Color, Move, MoveRecord, Piece, PieceType, Position };
