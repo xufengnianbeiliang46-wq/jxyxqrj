@@ -13,17 +13,23 @@ import { OpeningAnalyzer } from "./opening/OpeningAnalyzer";
 import { OpeningRepository } from "./opening/OpeningRepository";
 import { GameLibrary } from "./pages/GameLibrary";
 import { OpeningLibrary } from "./pages/OpeningLibrary";
+import { TrainingCenter } from "./pages/TrainingCenter";
+import { TrainingGenerator } from "./training/TrainingGenerator";
+import { TrainingRepository } from "./training/TrainingRepository";
+import { calculateTrainingStatistics } from "./training/TrainingTask";
 import type { PageKey } from "./types";
 
 export default function App() {
   const engine = useMemo(() => new XiangQiEngineAdapter(), []);
   const gameRepository = useMemo(() => new GameRepository(), []);
   const openingRepository = useMemo(() => new OpeningRepository(), []);
+  const trainingRepository = useMemo(() => new TrainingRepository(), []);
   const [activePage, setActivePage] = useState<PageKey>("home");
   const [boardState, setBoardState] = useState<BoardState>(() => engine.getBoardState());
   const [initialFen, setInitialFen] = useState(() => engine.getBoardState().fen);
   const [savedGamesVersion, setSavedGamesVersion] = useState(0);
   const [savedOpeningsVersion, setSavedOpeningsVersion] = useState(0);
+  const [savedTrainingVersion, setSavedTrainingVersion] = useState(0);
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
@@ -32,6 +38,8 @@ export default function App() {
   const analysisState = useMemo(() => EngineAnalysisAdapter.fromBoardState(boardState), [boardState]);
   const savedGames = useMemo(() => gameRepository.listGames(), [gameRepository, savedGamesVersion]);
   const savedOpenings = useMemo(() => openingRepository.listOpenings(), [openingRepository, savedOpeningsVersion]);
+  const savedTrainingTasks = useMemo(() => trainingRepository.listTasks(), [trainingRepository, savedTrainingVersion]);
+  const trainingStatistics = useMemo(() => calculateTrainingStatistics(savedTrainingTasks), [savedTrainingTasks]);
   const currentMoveText = lastMove
     ? `${boardState.history.length}. ${pieceDisplayName(lastMove.piece)} ${formatPosition(lastMove.from)}→${formatPosition(lastMove.to)}`
     : "初始局面";
@@ -216,6 +224,29 @@ export default function App() {
     setStatusMessage("已删除开局");
   }
 
+  function handleGenerateTrainingTasks() {
+    const openingSources = savedOpenings.length > 0 ? savedOpenings : OpeningAnalyzer.analyzeGames(savedGames);
+    const generatedTasks = TrainingGenerator.generateTasks({
+      openings: openingSources,
+      games: savedGames
+    });
+
+    if (generatedTasks.length === 0) {
+      setStatusMessage("暂无棋谱或开局可生成训练");
+      return;
+    }
+
+    generatedTasks.forEach((task) => trainingRepository.saveTask(task));
+    setSavedTrainingVersion((version) => version + 1);
+    setStatusMessage(`已生成训练任务：${generatedTasks.length} 题`);
+  }
+
+  function handleCompleteTrainingTask(taskId: string, isCorrect: boolean) {
+    const updatedTask = trainingRepository.completeTask(taskId, isCorrect);
+    setSavedTrainingVersion((version) => version + 1);
+    setStatusMessage(updatedTask ? `${isCorrect ? "回答正确" : "已记录错题"}：${updatedTask.title}` : "训练任务不存在");
+  }
+
   return (
     <div className="app-shell">
       <Sidebar activePage={activePage} onPageChange={setActivePage} />
@@ -289,6 +320,14 @@ export default function App() {
             onFavoriteOpening={(opening) => handleFavoriteOpening(opening.id, !opening.isFavorite)}
             onDeleteOpening={(opening) => handleDeleteOpening(opening.id)}
           />
+        ) : activePage === "training" ? (
+          <TrainingCenter
+            tasks={savedTrainingTasks}
+            statistics={trainingStatistics}
+            sourceCounts={{ games: savedGames.length, openings: savedOpenings.length }}
+            onGenerateTasks={handleGenerateTrainingTasks}
+            onCompleteTask={(task, isCorrect) => handleCompleteTrainingTask(task.id, isCorrect)}
+          />
         ) : (
           <PlaceholderPage page={activePage} onFeedback={setStatusMessage} />
         )}
@@ -343,11 +382,7 @@ function PlaceholderPage({
       ["胜率分析", "按棋谱结果统计开局红方得分率。"],
       ["收藏开局", "保留重点研究变化供训练使用。"]
     ],
-    training: [
-      ["AI陪练", "模拟不同棋力和风格的训练对手。"],
-      ["复盘训练", "隐藏下一步，训练候选走法判断。"],
-      ["错棋分析", "根据模拟评分识别关键失误。"]
-    ],
+    training: [],
     settings: [
       ["棋盘显示", "坐标、动画、木质主题配置。"],
       ["分析设置", "预留深度、线程数、PV数量设置。"],
@@ -373,7 +408,7 @@ function getPageTitle(page: PageKey) {
     analysis: "AI棋谱分析",
     library: "棋谱库",
     openings: "开局库",
-    training: "训练模式",
+    training: "AI训练中心",
     settings: "设置"
   };
 

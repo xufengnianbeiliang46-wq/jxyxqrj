@@ -574,6 +574,11 @@ button {
   gap: 14px;
 }
 
+.training-center {
+  display: grid;
+  gap: 14px;
+}
+
 .library-toolbar {
   display: grid;
   grid-template-columns: minmax(220px, 1fr) minmax(0, 720px);
@@ -883,6 +888,204 @@ button {
 .opening-variation li span {
   color: var(--muted);
   font-size: 12px;
+}
+
+.training-toolbar {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 620px);
+  align-items: end;
+  gap: 18px;
+}
+
+.training-toolbar h2 {
+  margin: 3px 0 0;
+}
+
+.training-toolbar p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.training-toolbar-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px;
+  gap: 10px;
+  align-items: end;
+}
+
+.training-toolbar-actions label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.training-toolbar-actions input {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid rgba(255, 236, 197, 0.14);
+  border-radius: 7px;
+  padding: 0 10px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.18);
+  outline: none;
+}
+
+.training-toolbar-actions input:focus {
+  border-color: rgba(216, 168, 79, 0.55);
+  box-shadow: 0 0 0 3px rgba(216, 168, 79, 0.12);
+}
+
+.training-toolbar-actions button,
+.training-detail-actions button {
+  min-height: 36px;
+  border: 1px solid rgba(255, 229, 157, 0.5);
+  border-radius: 7px;
+  color: #1f160c;
+  background: linear-gradient(180deg, #e1b85f, #c79135);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.training-toolbar-actions button:disabled,
+.training-detail-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.training-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.training-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 14px;
+}
+
+.training-task-list {
+  overflow: hidden;
+  padding: 0;
+}
+
+.training-task-head,
+.training-task-row {
+  display: grid;
+  grid-template-columns: 74px minmax(260px, 1fr) 72px 76px 76px;
+  gap: 10px;
+  align-items: center;
+}
+
+.training-task-head {
+  min-height: 42px;
+  padding: 0 14px;
+  color: #e9d7ad;
+  background: rgba(216, 168, 79, 0.1);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.training-task-row {
+  min-height: 60px;
+  padding: 9px 14px;
+  border-bottom: 1px solid rgba(255, 236, 197, 0.08);
+  color: #e9dcc4;
+  cursor: pointer;
+}
+
+.training-task-row:hover,
+.training-task-row.active,
+.training-task-row:focus-visible {
+  background: rgba(216, 168, 79, 0.1);
+  outline: none;
+}
+
+.training-task-row span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.training-task-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.training-detail {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.training-detail h3 {
+  margin: 0;
+}
+
+.training-detail-facts {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.training-detail-facts span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.training-detail-facts strong,
+.training-detail-facts code {
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.training-detail-facts code {
+  overflow: hidden;
+  font-family: Consolas, "Courier New", monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.training-answer-box {
+  padding: 13px;
+  border: 1px solid rgba(88, 184, 137, 0.22);
+  border-radius: 7px;
+  background: rgba(88, 184, 137, 0.07);
+}
+
+.training-answer-box span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.training-answer-box strong {
+  display: block;
+  margin-top: 6px;
+  color: #f0c466;
+  font-size: 20px;
+}
+
+.training-answer-box p {
+  margin: 8px 0 0;
+  color: #d5c8af;
+  line-height: 1.6;
+}
+
+.training-detail-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.training-detail-actions button:not(:first-child) {
+  color: var(--text);
+  background: rgba(216, 168, 79, 0.12);
+  border-color: rgba(216, 168, 79, 0.25);
 }
 
 .feature-card {

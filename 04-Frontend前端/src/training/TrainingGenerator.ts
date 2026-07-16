@@ -1,0 +1,105 @@
+import type { GameRecord } from "../game/GameRecord";
+import { moveRecordToNotation } from "../game/MoveNotation";
+import type { OpeningRecord } from "../opening/OpeningBook";
+import { createTrainingTask, type TrainingDifficulty, type TrainingTask } from "./TrainingTask";
+
+export interface TrainingGeneratorInput {
+  openings: OpeningRecord[];
+  games: GameRecord[];
+}
+
+export class TrainingGenerator {
+  static generateTasks(input: TrainingGeneratorInput): TrainingTask[] {
+    return generateTrainingTasks(input.openings, input.games);
+  }
+
+  static generateFromOpenings(openings: OpeningRecord[]): TrainingTask[] {
+    return generateOpeningTasks(openings);
+  }
+
+  static generateFromGames(games: GameRecord[]): TrainingTask[] {
+    return generateReviewTasks(games);
+  }
+}
+
+export function generateTrainingTasks(openings: OpeningRecord[], games: GameRecord[]): TrainingTask[] {
+  const tasks = [...generateOpeningTasks(openings), ...generateReviewTasks(games)];
+  const uniqueTasks = new Map<string, TrainingTask>();
+
+  tasks.forEach((task) => uniqueTasks.set(task.id, task));
+
+  return Array.from(uniqueTasks.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function generateOpeningTasks(openings: OpeningRecord[]): TrainingTask[] {
+  return openings.map((opening) =>
+    createTrainingTask({
+      type: "opening",
+      title: `开局识别：${opening.name}`,
+      fen: opening.fen,
+      moves: opening.moves,
+      bestMove: opening.moves[0] ?? "",
+      answer: opening.name,
+      explanation: `该变化来自开局库，出现 ${opening.usageCount} 次，红方得分率 ${formatRate(opening.winRate)}。核心走法：${opening.moves.join(" ")}。`,
+      difficulty: openingDifficulty(opening),
+      sourceId: opening.id,
+      createdAt: opening.createdAt
+    })
+  );
+}
+
+export function generateReviewTasks(games: GameRecord[]): TrainingTask[] {
+  return games.flatMap((game) => {
+    if (game.moves.length === 0) {
+      return [];
+    }
+
+    const targetIndex = Math.min(game.moves.length - 1, 9);
+    const targetMove = game.moves[targetIndex];
+    const targetNotation = moveRecordToNotation(targetMove);
+    const previousMoves = game.moves.slice(0, targetIndex).map(moveRecordToNotation);
+
+    return [
+      createTrainingTask({
+        type: "review",
+        title: `复盘训练：${game.redPlayerName} 对 ${game.blackPlayerName} 第 ${targetIndex + 1} 步`,
+        fen: targetMove.fenBefore ?? game.initialFen,
+        moves: previousMoves,
+        bestMove: targetNotation,
+        answer: targetNotation,
+        explanation: `复盘原局第 ${targetIndex + 1} 步，原谱选择 ${targetNotation}。训练目标是还原关键走法并理解局面节奏。`,
+        difficulty: reviewDifficulty(targetIndex),
+        sourceId: game.id,
+        createdAt: game.createdAt
+      })
+    ];
+  });
+}
+
+function openingDifficulty(opening: OpeningRecord): TrainingDifficulty {
+  if (opening.moves.length <= 2 || opening.usageCount >= 5) {
+    return "easy";
+  }
+
+  if (opening.moves.length <= 6) {
+    return "medium";
+  }
+
+  return "hard";
+}
+
+function reviewDifficulty(moveIndex: number): TrainingDifficulty {
+  if (moveIndex <= 2) {
+    return "easy";
+  }
+
+  if (moveIndex <= 6) {
+    return "medium";
+  }
+
+  return "hard";
+}
+
+function formatRate(winRate: number): string {
+  return `${winRate.toFixed(winRate % 1 === 0 ? 0 : 1)}%`;
+}
