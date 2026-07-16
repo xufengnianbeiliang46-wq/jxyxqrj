@@ -1,0 +1,19 @@
+{
+  "name": "jxy-xiangqi-rules-engine",
+  "version": "0.1.0",
+  "description": "jxy象棋软件中国象棋基础规则引擎",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.0.0"
+  }
+}
