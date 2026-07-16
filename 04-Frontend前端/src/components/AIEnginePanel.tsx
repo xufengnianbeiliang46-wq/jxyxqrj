@@ -1,0 +1,113 @@
+import type { EngineConfig } from "../ai/engine.config";
+import type { EngineLogEntry, EngineRuntimeStatus } from "../ai/EngineRuntime";
+import type { AnalysisState } from "../engine/AnalysisState";
+
+interface AIEnginePanelProps {
+  runtimeStatus: EngineRuntimeStatus;
+  analysisStatus: AnalysisState["engineStatus"];
+  config: EngineConfig;
+  logs: EngineLogEntry[];
+  onStart: () => void;
+  onStop: () => void;
+  onTestAnalysis: () => void;
+  onRestartAnalysis: () => void;
+}
+
+export function AIEnginePanel({
+  runtimeStatus,
+  analysisStatus,
+  config,
+  logs,
+  onStart,
+  onStop,
+  onTestAnalysis,
+  onRestartAnalysis
+}: AIEnginePanelProps) {
+  const isBusy = analysisStatus === "starting" || analysisStatus === "calculating";
+
+  return (
+    <section className="panel engine-control-panel">
+      <div className="panel-header">
+        <div>
+          <span className="eyebrow">AI引擎控制</span>
+          <h3>Pikafish</h3>
+        </div>
+        <span className={`engine-runtime-badge ${runtimeStatus.running ? "running" : "stopped"}`}>
+          {runtimeStatus.running ? "运行中" : runtimeStatus.installed ? "已安装" : "未安装"}
+        </span>
+      </div>
+
+      <div className="engine-runtime-grid">
+        <span>版本</span>
+        <strong>{runtimeStatus.version || "unknown"}</strong>
+        <span>路径</span>
+        <code title={runtimeStatus.path}>{runtimeStatus.path || config.path}</code>
+        <span>线程</span>
+        <strong>{config.threads}</strong>
+        <span>Hash</span>
+        <strong>{config.hash} MB</strong>
+        <span>Depth</span>
+        <strong>{config.depth}</strong>
+        <span>MultiPV</span>
+        <strong>{config.multiPV}</strong>
+        <span>状态</span>
+        <strong>{engineStatusText(analysisStatus)}</strong>
+      </div>
+
+      <div className="engine-control-actions">
+        <button type="button" onClick={onStart} disabled={runtimeStatus.running}>
+          启动
+        </button>
+        <button type="button" onClick={onStop} disabled={!runtimeStatus.running && !isBusy}>
+          停止
+        </button>
+        <button type="button" onClick={onTestAnalysis} disabled={isBusy}>
+          测试分析
+        </button>
+        <button type="button" onClick={onRestartAnalysis}>
+          重启分析
+        </button>
+      </div>
+
+      <div className="engine-log-header">
+        <span className="eyebrow">UCI日志</span>
+        <strong>{logs.length}</strong>
+      </div>
+      <div className="engine-log-list" aria-label="UCI通信日志">
+        {logs.length === 0 ? (
+          <p>等待UCI通信。测试分析会发送 uci、isready、position fen 和 go depth。</p>
+        ) : (
+          logs.map((entry, index) => (
+            <div key={`${entry.timestamp}-${index}`} className={`engine-log-entry ${entry.direction}`}>
+              <span>{directionText(entry.direction)}</span>
+              <code>{entry.message}</code>
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
+function engineStatusText(status: AnalysisState["engineStatus"]): string {
+  const labels: Record<AnalysisState["engineStatus"], string> = {
+    idle: "待机",
+    starting: "启动中",
+    calculating: "计算中",
+    completed: "完成",
+    error: "异常"
+  };
+
+  return labels[status];
+}
+
+function directionText(direction: EngineLogEntry["direction"]): string {
+  const labels: Record<EngineLogEntry["direction"], string> = {
+    send: "发送",
+    receive: "返回",
+    status: "状态",
+    error: "错误"
+  };
+
+  return labels[direction];
+}

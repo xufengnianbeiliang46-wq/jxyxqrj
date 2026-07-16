@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { EngineInstaller } from "../../../03-Desktop客户端/src/main/EngineInstaller";
+import { EngineManager } from "../../../03-Desktop客户端/src/main/EngineManager";
+import type { EngineRuntimeConfig } from "../../../03-Desktop客户端/src/main/engine.config";
+
+const config: EngineRuntimeConfig = {
+  path: "./engines/pikafish.exe",
+  depth: 18,
+  threads: 4,
+  hash: 512,
+  multiPV: 3
+};
+
+describe("EngineInstaller", () => {
+  it("reports missing engine status", () => {
+    const existing = new Set<string>();
+    const manager = new EngineManager({ config, cwd: "C:/project", exists: (path) => existing.has(path) });
+    const installer = new EngineInstaller({ manager, exists: (path) => existing.has(path) });
+
+    expect(installer.getEngineStatus()).toMatchObject({
+      installed: false,
+      installRequired: true,
+      message: "未检测到 engines/pikafish.exe"
+    });
+  });
+
+  it("installs engine binary from a source path", () => {
+    const existing = new Set(["C:\\download\\pikafish.exe"]);
+    const copied: Array<[string, string]> = [];
+    const manager = new EngineManager({ config, cwd: "C:/project", exists: (path) => existing.has(path) });
+    const installer = new EngineInstaller({
+      manager,
+      exists: (path) => existing.has(path),
+      mkdir: (path) => existing.add(path),
+      copyFile: (source, target) => {
+        copied.push([source, target]);
+        existing.add(target);
+      }
+    });
+
+    const status = installer.installEngine("C:\\download\\pikafish.exe");
+
+    expect(copied).toEqual([["C:\\download\\pikafish.exe", "C:\\project\\engines\\pikafish.exe"]]);
+    expect(status).toMatchObject({
+      installed: true,
+      installRequired: false,
+      message: "Pikafish引擎已安装"
+    });
+  });
+});

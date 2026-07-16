@@ -1,4 +1,5 @@
 import type { EngineAnalysisResult } from "../ai/EngineAdapter";
+import { pvToChinese } from "../ai/PvNotation";
 import type { AnalysisState } from "./AnalysisState";
 import type { BoardState } from "./XiangQiEngineAdapter";
 
@@ -38,7 +39,7 @@ export class EngineAnalysisAdapter {
       nodes: aiAnalysis?.nodes ?? null,
       nps: aiAnalysis?.nps ?? null,
       thinkingTime: aiAnalysis ? `${(aiAnalysis.thinkingTimeMs / 1000).toFixed(2)}s` : null,
-      principalVariation: mapPrincipalVariations(aiAnalysis),
+      principalVariation: mapPrincipalVariations(aiAnalysis, boardState.fen),
       statusText: hasAiAnalysis ? "Pikafish分析完成" : boardState.gameOver ? "棋局已结束，等待复盘分析" : "等待AI分析",
       source: hasAiAnalysis ? "pikafish" : "pikafish-pending",
       engineStatus: options.engineStatus ?? (hasAiAnalysis ? "completed" : "idle"),
@@ -50,7 +51,7 @@ export class EngineAnalysisAdapter {
   }
 }
 
-function mapPrincipalVariations(aiAnalysis?: EngineAnalysisResult | null): AnalysisState["principalVariation"] {
+function mapPrincipalVariations(aiAnalysis: EngineAnalysisResult | null | undefined, fen: string): AnalysisState["principalVariation"] {
   if (!aiAnalysis) {
     return [];
   }
@@ -58,7 +59,7 @@ function mapPrincipalVariations(aiAnalysis?: EngineAnalysisResult | null): Analy
   if (aiAnalysis.variations.length > 0) {
     return aiAnalysis.variations.map((variation) => ({
       rank: variation.rank,
-      moves: variation.moves,
+      moves: pvToChinese(variation.moves, fen),
       source: "pikafish",
       score: variation.score?.display ?? null,
       depth: variation.depth,
@@ -71,7 +72,7 @@ function mapPrincipalVariations(aiAnalysis?: EngineAnalysisResult | null): Analy
     ? [
         {
           rank: 1,
-          moves: aiAnalysis.principalVariation,
+          moves: pvToChinese(aiAnalysis.principalVariation, fen),
           source: "pikafish",
           score: aiAnalysis.evaluation,
           depth: aiAnalysis.depth,

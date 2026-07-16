@@ -42,4 +42,44 @@ describe("EngineAnalysisAdapter", () => {
     expect(analysis.currentPlayer).toBe("red");
     expect(analysis.lastMovePiece).toBeNull();
   });
+
+  it("converts UCI principal variations to Chinese notation", () => {
+    const engine = new XiangQiEngineAdapter();
+    const analysis = EngineAnalysisAdapter.fromBoardState(
+      engine.getBoardState(),
+      {
+        fen: engine.getBoardState().fen,
+        bestMove: "h2e2",
+        evaluation: "+0.35",
+        score: {
+          type: "cp",
+          value: 35,
+          display: "+0.35"
+        },
+        depth: 10,
+        nodes: 120000,
+        nps: 600000,
+        thinkingTimeMs: 10,
+        principalVariation: ["h2e2"],
+        variations: [
+          {
+            rank: 1,
+            depth: 10,
+            score: {
+              type: "cp",
+              value: 35,
+              display: "+0.35"
+            },
+            nodes: 120000,
+            nps: 600000,
+            moves: ["h2e2"]
+          }
+        ],
+        source: "pikafish",
+        rawLines: []
+      }
+    );
+
+    expect(analysis.principalVariation[0].moves).toEqual(["炮八平五"]);
+  });
 });

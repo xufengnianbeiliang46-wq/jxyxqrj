@@ -6,6 +6,7 @@ export interface EngineAnalysisRequest {
   threads?: number;
   hash?: number;
   multiPV?: number;
+  signal?: AbortSignal;
 }
 
 export interface EngineAnalysisResult {
@@ -39,7 +40,8 @@ export class PikafishEngineAdapter implements EngineAdapter {
       depth: request.depth,
       threads: request.threads,
       hash: request.hash,
-      multiPV: request.multiPV
+      multiPV: request.multiPV,
+      signal: request.signal
     });
     this.latestAnalysis = mapPikafishAnalysis(analysis);
 
@@ -52,6 +54,14 @@ export class PikafishEngineAdapter implements EngineAdapter {
 
   getEvaluation(): string | null {
     return this.latestAnalysis?.evaluation ?? null;
+  }
+
+  async start(): Promise<void> {
+    await this.engine.start();
+  }
+
+  async stop(): Promise<void> {
+    await this.engine.stop();
   }
 }
 

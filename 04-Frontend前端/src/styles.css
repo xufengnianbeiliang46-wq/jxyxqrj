@@ -579,6 +579,10 @@ button {
   border-color: rgba(105, 167, 189, 0.24);
 }
 
+.engine-control-panel {
+  border-color: rgba(105, 167, 189, 0.24);
+}
+
 .engine-runtime-badge {
   padding: 6px 10px;
   border: 1px solid rgba(255, 236, 197, 0.16);
@@ -684,6 +688,35 @@ button {
 
 .engine-log-entry.error code {
   color: #f0a08f;
+}
+
+.engine-control-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.engine-control-actions button {
+  min-height: 34px;
+  border: 1px solid rgba(216, 168, 79, 0.25);
+  border-radius: 7px;
+  color: var(--text);
+  background: rgba(216, 168, 79, 0.12);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.engine-control-actions button:first-child,
+.engine-control-actions button:nth-child(3) {
+  color: #1f160c;
+  background: linear-gradient(180deg, #e1b85f, #c79135);
+  border-color: rgba(255, 229, 157, 0.5);
+}
+
+.engine-control-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .ai-settings-page {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalysisQueue } from "./ai/AnalysisQueue";
 import { type EngineAnalysisResult, PikafishEngineAdapter } from "./ai/EngineAdapter";
 import { createRendererUciTransport } from "./ai/ElectronUciTransport";
@@ -6,7 +6,7 @@ import { EngineLogger } from "./ai/EngineLogger";
 import { defaultEngineRuntimeStatus, type EngineLogEntry, type EngineRuntimeStatus } from "./ai/EngineRuntime";
 import { PikafishEngine } from "./ai/PikafishEngine";
 import { AIAnalysis } from "./components/AIAnalysis";
-import { AIEngineStatus } from "./components/AIEngineStatus";
+import { AIEnginePanel } from "./components/AIEnginePanel";
 import { AISettings, loadAISettings } from "./components/AISettings";
 import { ChessBoard } from "./components/ChessBoard";
 import { MoveList } from "./components/MoveList";
@@ -39,7 +39,8 @@ export default function App() {
   const engineLogger = useMemo(() => new EngineLogger(), []);
   const [engineConfig, setEngineConfig] = useState(() => loadAISettings());
   const uciTransport = useMemo(() => createRendererUciTransport(), []);
-  const aiEngineAdapter = useMemo(() => new PikafishEngineAdapter(new PikafishEngine(uciTransport)), [uciTransport]);
+  const pikafishEngine = useMemo(() => new PikafishEngine(uciTransport), [uciTransport]);
+  const aiEngineAdapter = useMemo(() => new PikafishEngineAdapter(pikafishEngine), [pikafishEngine]);
   const reviewEngine = useMemo(() => new ReviewEngine(aiEngineAdapter), [aiEngineAdapter]);
   const analysisQueue = useMemo(() => new AnalysisQueue(aiEngineAdapter), [aiEngineAdapter]);
   const [activePage, setActivePage] = useState<PageKey>("home");
@@ -60,6 +61,7 @@ export default function App() {
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
+  const activeAnalysisTaskId = useRef<string | null>(null);
 
   const lastMove = boardState.history.length > 0 ? boardState.history[boardState.history.length - 1] : null;
   const activeAiAnalysis = aiAnalysisResult?.fen === boardState.fen ? aiAnalysisResult : null;
@@ -230,33 +232,96 @@ export default function App() {
     setStatusMessage(result.success ? "已撤销上一步" : result.error ?? "没有可撤销的棋步");
   }
 
-  async function handleStartAnalysis() {
+  async function startAnalysis(depthOverride?: number) {
+    if (activeAnalysisTaskId.current) {
+      analysisQueue.cancelTask(activeAnalysisTaskId.current);
+      activeAnalysisTaskId.current = null;
+    }
+
     setEngineStatus("starting");
     setStatusMessage("Pikafish分析任务已加入队列");
     await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
 
     const task = analysisQueue.addTask({
       fen: boardState.fen,
-      depth: engineConfig.depth,
+      depth: depthOverride ?? engineConfig.depth,
       threads: engineConfig.threads,
       hash: engineConfig.hash,
       multiPV: engineConfig.multiPV
     });
+    activeAnalysisTaskId.current = task.id;
 
     setEngineStatus("calculating");
     void analysisQueue.processQueue();
 
     try {
       const result = await task.promise;
+      if (activeAnalysisTaskId.current !== task.id) {
+        return;
+      }
+
       setAiAnalysisResult(result);
       setEngineStatus("completed");
       await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
       setStatusMessage(`Pikafish分析完成：${result.bestMove ?? "暂无最佳走法"}`);
     } catch (error) {
-      setEngineStatus("error");
+      if (activeAnalysisTaskId.current !== task.id) {
+        return;
+      }
+
+      setEngineStatus(error instanceof Error && error.message === "分析任务已取消" ? "idle" : "error");
       await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
       setStatusMessage(error instanceof Error ? error.message : "Pikafish分析失败");
+    } finally {
+      if (activeAnalysisTaskId.current === task.id) {
+        activeAnalysisTaskId.current = null;
+      }
     }
+  }
+
+  function handleStartAnalysis() {
+    void startAnalysis();
+  }
+
+  async function handleStartEngine() {
+    setEngineStatus("starting");
+    setStatusMessage("正在启动Pikafish引擎");
+
+    try {
+      await aiEngineAdapter.start();
+      setEngineStatus("idle");
+      setStatusMessage("Pikafish引擎已启动");
+    } catch (error) {
+      setEngineStatus("error");
+      setStatusMessage(error instanceof Error ? error.message : "Pikafish引擎启动失败");
+    } finally {
+      await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
+    }
+  }
+
+  async function handleStopAnalysis() {
+    const cancelled = activeAnalysisTaskId.current ? analysisQueue.cancelTask(activeAnalysisTaskId.current) : false;
+    activeAnalysisTaskId.current = null;
+
+    try {
+      await aiEngineAdapter.stop();
+      setEngineStatus("idle");
+      setStatusMessage(cancelled ? "已停止当前AI分析" : "Pikafish引擎已停止");
+    } catch (error) {
+      setEngineStatus("error");
+      setStatusMessage(error instanceof Error ? error.message : "停止Pikafish失败");
+    } finally {
+      await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
+    }
+  }
+
+  function handleTestAnalysis() {
+    void startAnalysis(10);
+  }
+
+  async function handleRestartAnalysis() {
+    await handleStopAnalysis();
+    void startAnalysis();
   }
 
   function handleSaveGame() {
@@ -471,11 +536,15 @@ export default function App() {
 
             <div className="right-column">
               <AIAnalysis analysis={analysisState} onStartReview={handleStartCurrentReview} />
-              <AIEngineStatus
+              <AIEnginePanel
                 runtimeStatus={engineRuntimeStatus}
                 analysisStatus={engineStatus}
                 config={engineConfig}
                 logs={engineLogs}
+                onStart={() => void handleStartEngine()}
+                onStop={() => void handleStopAnalysis()}
+                onTestAnalysis={handleTestAnalysis}
+                onRestartAnalysis={() => void handleRestartAnalysis()}
               />
               <section className="panel coach-summary">
                 <span className="eyebrow">当前步说明</span>

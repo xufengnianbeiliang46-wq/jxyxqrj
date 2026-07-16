@@ -11,6 +11,7 @@ export interface AnalysisQueueTask {
 }
 
 interface InternalAnalysisTask extends AnalysisQueueTask {
+  abortController: AbortController;
   resolve: (result: EngineAnalysisResult) => void;
   reject: (error: Error) => void;
 }
@@ -29,12 +30,17 @@ export class AnalysisQueue {
       resolveTask = resolve;
       rejectTask = reject;
     });
+    const abortController = new AbortController();
     const task: InternalAnalysisTask = {
       id,
-      request,
+      request: {
+        ...request,
+        signal: abortController.signal
+      },
       status: "pending",
       createdAt: new Date().toISOString(),
       promise,
+      abortController,
       resolve: resolveTask,
       reject: rejectTask
     };
@@ -47,14 +53,19 @@ export class AnalysisQueue {
   cancelTask(id: string): boolean {
     const task = this.tasks.find((item) => item.id === id);
 
-    if (!task || task.status !== "pending") {
+    if (!task || (task.status !== "pending" && task.status !== "running")) {
       return false;
     }
 
     task.status = "cancelled";
+    task.abortController.abort();
     task.reject(new Error("分析任务已取消"));
 
     return true;
+  }
+
+  cancelAll(): number {
+    return this.tasks.reduce((count, task) => (this.cancelTask(task.id) ? count + 1 : count), 0);
   }
 
   async processQueue(): Promise<void> {
@@ -74,9 +85,16 @@ export class AnalysisQueue {
 
         try {
           const result = await this.adapter.analyze(task.request);
+          if (isTaskCancelled(task)) {
+            continue;
+          }
           task.status = "completed";
           task.resolve(result);
         } catch (error) {
+          if (isTaskCancelled(task)) {
+            continue;
+          }
+
           task.status = "failed";
           task.reject(error instanceof Error ? error : new Error("分析任务失败"));
         }
@@ -96,6 +114,10 @@ export class AnalysisQueue {
     this.tasks.length = 0;
     this.tasks.push(...activeTasks);
   }
+}
+
+function isTaskCancelled(task: AnalysisQueueTask): boolean {
+  return task.status === "cancelled";
 }
 
 function createTaskId(request: EngineAnalysisRequest): string {

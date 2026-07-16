@@ -29,6 +29,22 @@ describe("AnalysisQueue", () => {
 
     expect(adapter.requests).toEqual([]);
   });
+
+  it("cancels a running task through AbortSignal", async () => {
+    const adapter = new SlowEngineAdapter();
+    const queue = new AnalysisQueue(adapter);
+    const task = queue.addTask({ fen: "fen-running", depth: 10 });
+    const processing = queue.processQueue();
+
+    await adapter.started;
+
+    expect(queue.cancelTask(task.id)).toBe(true);
+    await expect(task.promise).rejects.toThrow("分析任务已取消");
+
+    adapter.finish();
+    await processing;
+    expect(adapter.signalAborted).toBe(true);
+  });
 });
 
 class FakeEngineAdapter implements EngineAdapter {
@@ -78,5 +94,56 @@ class FakeEngineAdapter implements EngineAdapter {
 
   getEvaluation(): string | null {
     return this.latest?.evaluation ?? null;
+  }
+}
+
+class SlowEngineAdapter implements EngineAdapter {
+  private resolveStarted: () => void = () => undefined;
+  private resolveAnalysis: () => void = () => undefined;
+  signalAborted = false;
+  readonly started = new Promise<void>((resolve) => {
+    this.resolveStarted = resolve;
+  });
+
+  async analyze(request: EngineAnalysisRequest): Promise<EngineAnalysisResult> {
+    request.signal?.addEventListener("abort", () => {
+      this.signalAborted = true;
+    });
+    this.resolveStarted();
+
+    await new Promise<void>((resolve) => {
+      this.resolveAnalysis = resolve;
+    });
+
+    return {
+      fen: request.fen,
+      bestMove: "h2e2",
+      evaluation: "+0.12",
+      score: {
+        type: "cp",
+        value: 12,
+        display: "+0.12"
+      },
+      depth: request.depth ?? null,
+      nodes: 1000,
+      nps: 5000,
+      thinkingTimeMs: 20,
+      principalVariation: ["h2e2"],
+      variations: [],
+      source: "pikafish",
+      rawLines: []
+    };
+  }
+
+  finish(): void {
+    this.resolveAnalysis();
+  }
+
+  getBestMove(): string | null {
+    return null;
+  }
+
+  getEvaluation(): string | null {
+    return null;
   }
 }

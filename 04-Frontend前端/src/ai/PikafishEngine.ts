@@ -29,6 +29,7 @@ export interface AnalyzePositionOptions {
   threads?: number;
   hash?: number;
   multiPV?: number;
+  signal?: AbortSignal;
   timeoutMs?: number;
 }
 
@@ -96,8 +97,11 @@ export class PikafishEngine {
     const depth = options.depth ?? 16;
     const timeoutMs = options.timeoutMs ?? defaultTimeoutMs;
 
+    throwIfAborted(options.signal);
     await this.start();
+    throwIfAborted(options.signal);
     await this.applyAnalysisOptions(options);
+    throwIfAborted(options.signal);
 
     const rawLines: string[] = [];
     let latestInfo: ParsedUciInfo = {};
@@ -105,12 +109,45 @@ export class PikafishEngine {
     const startTime = now();
 
     return new Promise<PikafishAnalysis>((resolve, reject) => {
-      const timeout = globalThis.setTimeout(() => {
-        unsubscribe();
-        reject(new Error("Pikafish分析超时"));
-      }, timeoutMs);
+      let settled = false;
+      let unsubscribe: () => void = () => undefined;
+      let timeout: ReturnType<typeof globalThis.setTimeout>;
 
-      const unsubscribe = transport.onLine((line) => {
+      const abortAnalysis = () => {
+        void this.sendCommand("stop").catch(() => undefined);
+        rejectAnalysis(new Error("分析任务已取消"));
+      };
+
+      const rejectAnalysis = (error: Error) => {
+        if (settled) {
+          return;
+        }
+
+        settled = true;
+        globalThis.clearTimeout(timeout);
+        options.signal?.removeEventListener("abort", abortAnalysis);
+        unsubscribe();
+        reject(error);
+      };
+
+      const resolveAnalysis = (analysis: PikafishAnalysis) => {
+        if (settled) {
+          return;
+        }
+
+        settled = true;
+        globalThis.clearTimeout(timeout);
+        options.signal?.removeEventListener("abort", abortAnalysis);
+        unsubscribe();
+        resolve(analysis);
+      };
+
+      timeout = globalThis.setTimeout(() => {
+        rejectAnalysis(new Error("Pikafish分析超时"));
+      }, timeoutMs);
+      options.signal?.addEventListener("abort", abortAnalysis, { once: true });
+
+      unsubscribe = transport.onLine((line) => {
         rawLines.push(line);
 
         if (line.startsWith("info ")) {
@@ -131,11 +168,9 @@ export class PikafishEngine {
           return;
         }
 
-        globalThis.clearTimeout(timeout);
-        unsubscribe();
         const sortedVariations = Array.from(variations.values()).sort((left, right) => left.rank - right.rank);
         const primaryVariation = sortedVariations[0];
-        resolve({
+        resolveAnalysis({
           fen,
           bestMove,
           depth: primaryVariation?.depth ?? latestInfo.depth ?? null,
@@ -152,9 +187,7 @@ export class PikafishEngine {
       void this.sendCommand(buildPositionCommand(fen))
         .then(() => this.sendCommand(buildGoDepthCommand(depth)))
         .catch((error) => {
-          globalThis.clearTimeout(timeout);
-          unsubscribe();
-          reject(error);
+          rejectAnalysis(error instanceof Error ? error : new Error("Pikafish分析失败"));
         });
     });
   }
@@ -260,6 +293,12 @@ export function formatUciScore(type: UciScore["type"], value: number): string {
 
 function now(): number {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new Error("分析任务已取消");
+  }
 }
 
 function readInteger(tokens: string[], index: number): number | undefined {
