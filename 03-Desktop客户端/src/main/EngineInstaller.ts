@@ -128,7 +128,6 @@ export class EngineInstaller {
       engineProcess.once("error", (error) => finish(`Pikafish启动失败：${error.message}`));
       engineProcess.once("spawn", () => {
         engineProcess?.stdin.write("uci\n");
-        engineProcess?.stdin.write("isready\n");
       });
       engineProcess.stdout.on("data", (chunk: string) => {
         stdoutBuffer += chunk;
@@ -144,6 +143,7 @@ export class EngineInstaller {
 
           if (trimmed === "uciok") {
             uciOk = true;
+            engineProcess?.stdin.write("isready\n");
           }
 
           if (trimmed === "readyok") {

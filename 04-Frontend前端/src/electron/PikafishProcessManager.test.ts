@@ -24,28 +24,33 @@ describe("PikafishProcessManager", () => {
     manager.onOutput((line) => outputLines.push(line));
     manager.onLog((entry) => logs.push(`${entry.direction}:${entry.message}`));
     await manager.startEngine();
-    manager.sendCommand("uci");
-    fakeProcess.stdout.emit("data", "uciok\nreadyok\n");
+    await manager.analyzePosition("startpos", 10);
     manager.stopEngine();
 
     expect(fakeProcess.spawnArgs?.command.endsWith("pikafish.exe")).toBe(true);
     expect(fakeProcess.spawnArgs?.options.windowsHide).toBe(true);
     expect(fakeProcess.stdin.writes).toEqual([
+      "uci\n",
       "setoption name Threads value 4\n",
       "setoption name Hash value 512\n",
       "setoption name MultiPV value 3\n",
-      "uci\n",
+      "isready\n",
+      "position fen startpos\n",
+      "go depth 10\n",
       "quit\n"
     ]);
     expect(outputLines).toEqual(["uciok", "readyok"]);
     expect(logs).toEqual([
       "status:running",
+      "send:uci",
+      "receive:uciok",
       "send:setoption name Threads value 4",
       "send:setoption name Hash value 512",
       "send:setoption name MultiPV value 3",
-      "send:uci",
-      "receive:uciok",
+      "send:isready",
       "receive:readyok",
+      "send:position fen startpos",
+      "send:go depth 10",
       "send:quit",
       "status:stopped"
     ]);
@@ -79,6 +84,12 @@ class FakeChildProcess extends EventEmitter {
     writes: [] as string[],
     write: (command: string) => {
       this.stdin.writes.push(command);
+      if (command === "uci\n") {
+        queueMicrotask(() => this.stdout.emit("data", "uciok\n"));
+      }
+      if (command === "isready\n") {
+        queueMicrotask(() => this.stdout.emit("data", "readyok\n"));
+      }
     }
   };
   killed = false;

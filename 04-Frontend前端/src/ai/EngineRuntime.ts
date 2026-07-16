@@ -13,6 +13,7 @@ export interface EngineRuntimeStatus {
   running: boolean;
   installRequired?: boolean;
   message?: string;
+  error?: string;
   ok?: boolean;
   uciOk?: boolean;
   readyOk?: boolean;

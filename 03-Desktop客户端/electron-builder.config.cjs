@@ -1,3 +1,7 @@
+const { join } = require("node:path");
+
+const projectRoot = join(__dirname, "..");
+
 module.exports = {
   appId: "com.jxy.xiangqi.ai",
   productName: "jxy象棋AI",
@@ -7,7 +11,7 @@ module.exports = {
   files: ["dist/**/*"],
   extraResources: [
     {
-      from: "../engines",
+      from: join(projectRoot, "engines"),
       to: "engines",
       filter: ["pikafish.exe"]
     }

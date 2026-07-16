@@ -36,6 +36,31 @@ describe("EngineManager", () => {
     expect(path).toBe("C:\\project\\engines\\pikafish.exe");
   });
 
+  it("resolves the workspace engines directory when started from the frontend project", () => {
+    const path = resolveEnginePath(config, {
+      cwd: "C:/project/04-Frontend前端",
+      resourcesPath: undefined,
+      executablePath: "C:/project/04-Frontend前端/node.exe",
+      exists: (candidate) => candidate === "C:\\project\\engines\\pikafish.exe"
+    });
+
+    expect(path).toBe("C:\\project\\engines\\pikafish.exe");
+  });
+
+  it("returns a readable error when the engine file is missing", () => {
+    const manager = new EngineManager({
+      config,
+      cwd: "C:/project",
+      exists: () => false
+    });
+
+    expect(manager.getStatus()).toMatchObject({
+      installed: false,
+      running: false,
+      error: "未检测到AI引擎文件：C:\\project\\engines\\pikafish.exe"
+    });
+  });
+
   it("returns installed status and learns version from UCI output", () => {
     const processManager = new FakeProcessManager();
     const manager = new EngineManager({

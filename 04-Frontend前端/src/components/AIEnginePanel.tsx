@@ -52,6 +52,8 @@ export function AIEnginePanel({
         <strong>{config.multiPV}</strong>
         <span>状态</span>
         <strong>{engineStatusText(analysisStatus)}</strong>
+        <span>错误</span>
+        <code title={runtimeStatus.error}>{runtimeStatus.error || "无"}</code>
       </div>
 
       <div className="engine-control-actions">

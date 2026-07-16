@@ -37,6 +37,8 @@ export function AIEngineStatus({ runtimeStatus, analysisStatus, config, logs }: 
         <strong>{engineStatusText(analysisStatus)}</strong>
         <span>路径</span>
         <code title={runtimeStatus.path}>{runtimeStatus.path || config.path}</code>
+        <span>错误</span>
+        <code title={runtimeStatus.error}>{runtimeStatus.error || "无"}</code>
       </div>
 
       <div className="engine-log-header">

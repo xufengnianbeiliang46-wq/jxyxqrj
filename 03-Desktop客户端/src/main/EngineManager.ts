@@ -7,12 +7,14 @@ export interface EngineStatus {
   path: string;
   version: string;
   running: boolean;
+  error?: string;
 }
 
 export interface EngineManagerProcessLike {
   isRunning(): boolean;
   sendCommand(command: string): void;
   onOutput(handler: (line: string) => void): () => void;
+  onError?(handler: (message: string) => void): () => void;
 }
 
 export interface EngineManagerOptions {
@@ -26,7 +28,9 @@ export interface EngineManagerOptions {
 
 export class EngineManager {
   private version = "unknown";
+  private lastError = "";
   private cleanupOutput: (() => void) | null = null;
+  private cleanupError: (() => void) | null = null;
   private readonly config: EngineRuntimeConfig;
   private readonly processManager?: EngineManagerProcessLike;
   private readonly cwd: string;
@@ -44,22 +48,27 @@ export class EngineManager {
 
     if (this.processManager) {
       this.cleanupOutput = this.processManager.onOutput((line) => this.recordEngineOutput(line));
+      this.cleanupError = this.processManager.onError?.((message) => this.recordEngineError(message)) ?? null;
     }
   }
 
   dispose(): void {
     this.cleanupOutput?.();
+    this.cleanupError?.();
     this.cleanupOutput = null;
+    this.cleanupError = null;
   }
 
   getStatus(): EngineStatus {
     const enginePath = this.findEnginePath();
+    const installed = this.exists(enginePath);
 
     return {
-      installed: this.exists(enginePath),
+      installed,
       path: enginePath,
       version: this.version,
-      running: this.processManager?.isRunning() ?? false
+      running: this.processManager?.isRunning() ?? false,
+      error: installed ? this.lastError || undefined : `未检测到AI引擎文件：${enginePath}`
     };
   }
 
@@ -93,7 +102,12 @@ export class EngineManager {
 
     if (nameMatch) {
       this.version = nameMatch[1];
+      this.lastError = "";
     }
+  }
+
+  recordEngineError(message: string): void {
+    this.lastError = message;
   }
 }
 
@@ -121,10 +135,19 @@ export function resolveEngineCandidates(
   const resourcesPath = options.resourcesPath ?? getElectronResourcesPath();
   const executablePath = options.executablePath ?? process.execPath;
   const engineFileName = basename(config.path || "pikafish.exe");
+  const cwdBaseName = basename(cwd).toLowerCase();
+  const workspaceRootEnginePath = cwdBaseName === "04-frontend前端" || cwdBaseName === "03-desktop客户端"
+    ? resolve(cwd, "..", "engines", engineFileName)
+    : null;
+  const environmentEnginePath = process.env.PIKAFISH_ENGINE_PATH
+    ? resolve(cwd, process.env.PIKAFISH_ENGINE_PATH)
+    : null;
   const candidates = [
+    environmentEnginePath,
     resourcesPath ? resolve(resourcesPath, "engines", engineFileName) : null,
     isAbsolute(config.path) ? config.path : resolve(cwd, config.path),
     resolve(cwd, "engines", engineFileName),
+    workspaceRootEnginePath,
     resolve(dirname(executablePath), "engines", engineFileName)
   ].filter((candidate): candidate is string => Boolean(candidate));
 

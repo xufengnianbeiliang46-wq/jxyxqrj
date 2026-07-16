@@ -80,7 +80,8 @@ export function registerAiEngineIpc(
       version: "unknown",
       running: false,
       installRequired: true,
-      message: "未安装AI引擎"
+      message: "未安装AI引擎",
+      error: "未配置AI引擎资源管理器"
     };
   });
 
