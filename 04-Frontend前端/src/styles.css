@@ -518,10 +518,19 @@ button {
   font-size: 13px;
 }
 
-.position-facts strong {
+.position-facts strong,
+.position-facts code {
+  min-width: 0;
   color: #f4ead8;
   font-size: 14px;
   text-align: right;
+}
+
+.position-facts code {
+  overflow: hidden;
+  font-family: Consolas, "Courier New", monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .analysis-metrics {
@@ -791,6 +800,21 @@ button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 14px;
+}
+
+.setup-steps {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.setup-steps span {
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 236, 197, 0.1);
+  border-radius: 7px;
+  color: #f4ead8;
+  background: rgba(0, 0, 0, 0.14);
+  font-size: 13px;
 }
 
 .fen-block {

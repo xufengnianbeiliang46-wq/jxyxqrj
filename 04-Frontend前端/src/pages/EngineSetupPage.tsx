@@ -6,6 +6,7 @@ interface EngineSetupPageProps {
   onInstall: () => void;
   onUpdate: () => void;
   onVerify: () => void;
+  onTestRun: () => void;
   onRefresh: () => void;
 }
 
@@ -15,15 +16,20 @@ export function EngineSetupPage({
   onInstall,
   onUpdate,
   onVerify,
+  onTestRun,
   onRefresh
 }: EngineSetupPageProps) {
+  const effectiveStatus = verificationStatus ?? runtimeStatus;
+  const available = Boolean(effectiveStatus.available ?? effectiveStatus.ok ?? runtimeStatus.running);
+  const fileValidity = formatFileValidity(effectiveStatus.fileValid, runtimeStatus.installed);
+
   return (
     <section className="engine-setup-page">
       <div className="panel engine-setup-toolbar">
         <div>
-          <span className="eyebrow">AI引擎安装向导</span>
-          <h2>{runtimeStatus.installed ? "Pikafish已安装" : "AI引擎未安装"}</h2>
-          <p>选择本机 `pikafish.exe`，软件会复制到项目运行目录 `engines/pikafish.exe`，随后验证 UCI 通信。</p>
+          <span className="eyebrow">AI引擎设置</span>
+          <h2>{available ? "Pikafish可用" : runtimeStatus.installed ? "Pikafish待验证" : "AI引擎未安装"}</h2>
+          <p>首次运行需要放置 `engines/pikafish.exe`，验证通过后即可执行真实局面分析。</p>
         </div>
         <div className="engine-setup-actions">
           <button type="button" onClick={onInstall}>
@@ -34,6 +40,9 @@ export function EngineSetupPage({
           </button>
           <button type="button" onClick={onVerify} disabled={!runtimeStatus.installed}>
             验证UCI
+          </button>
+          <button type="button" onClick={onTestRun} disabled={!runtimeStatus.installed}>
+            测试运行
           </button>
           <button type="button" onClick={onRefresh}>
             刷新
@@ -47,14 +56,20 @@ export function EngineSetupPage({
           <div className="position-facts">
             <span>状态</span>
             <strong>{runtimeStatus.installed ? "已安装" : "AI引擎未安装"}</strong>
-            <span>路径</span>
+            <span>当前路径</span>
             <code title={runtimeStatus.path}>{runtimeStatus.path || "engines/pikafish.exe"}</code>
             <span>版本</span>
-            <strong>{runtimeStatus.version || "unknown"}</strong>
+            <strong>{effectiveStatus.version || "unknown"}</strong>
+            <span>文件有效性</span>
+            <strong>{fileValidity}</strong>
+            <span>是否可用</span>
+            <strong>{available ? "可用" : "不可用"}</strong>
             <span>运行</span>
             <strong>{runtimeStatus.running ? "运行中" : "未运行"}</strong>
             <span>提示</span>
-            <strong>{runtimeStatus.message ?? (runtimeStatus.installed ? "可启动" : "请选择 pikafish.exe")}</strong>
+            <strong>{effectiveStatus.message ?? (runtimeStatus.installed ? "建议验证UCI" : "请选择 pikafish.exe")}</strong>
+            <span>错误</span>
+            <code title={effectiveStatus.error}>{effectiveStatus.error || "无"}</code>
           </div>
         </section>
 
@@ -75,11 +90,32 @@ export function EngineSetupPage({
         </section>
 
         <section className="panel">
-          <span className="eyebrow">目录说明</span>
+          <span className="eyebrow">首次运行引导</span>
           <code className="fen-block">engines/pikafish.exe</code>
-          <p>开发环境优先检测项目根目录的 engines 目录；生产安装包会检测 resources/engines/pikafish.exe。</p>
+          <div className="setup-steps">
+            <span>1. 放置或选择 Pikafish Windows exe</span>
+            <span>2. 验证 UCI 握手并读取版本</span>
+            <span>3. 测试 FEN 深度 10 并等待 bestmove</span>
+          </div>
+          <p>开发环境检测项目根目录的 engines；安装包检测 resources/engines/pikafish.exe。</p>
         </section>
       </div>
     </section>
   );
+}
+
+function formatFileValidity(fileValid: boolean | undefined, installed: boolean): string {
+  if (!installed) {
+    return "未安装";
+  }
+
+  if (fileValid === true) {
+    return "有效";
+  }
+
+  if (fileValid === false) {
+    return "无效";
+  }
+
+  return "待验证";
 }

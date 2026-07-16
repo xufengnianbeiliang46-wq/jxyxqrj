@@ -49,9 +49,12 @@ export class EngineInstaller {
 
   getEngineStatus(): EngineInstallStatus {
     const status = this.manager.getStatus();
+    const available = status.installed && (status.running || status.version !== "unknown");
 
     return {
       ...status,
+      available,
+      fileValid: status.installed ? (available ? true : undefined) : false,
       installRequired: !status.installed,
       message: status.installed ? "Pikafish引擎已安装" : "未检测到 engines/pikafish.exe"
     };
@@ -77,9 +80,12 @@ export class EngineInstaller {
       return {
         ...status,
         ok: false,
+        available: false,
+        fileValid: false,
         uciOk: false,
         readyOk: false,
-        message: "AI引擎未安装"
+        message: "AI引擎未安装",
+        error: status.error
       };
     }
 
@@ -104,10 +110,13 @@ export class EngineInstaller {
         resolve({
           ...this.getEngineStatus(),
           ok: uciOk && readyOk,
+          available: uciOk && readyOk,
+          fileValid: uciOk && readyOk,
           version,
           uciOk,
           readyOk,
-          message: message ?? (uciOk && readyOk ? "Pikafish UCI通信验证通过" : "Pikafish UCI通信验证失败")
+          message: message ?? (uciOk && readyOk ? "Pikafish UCI通信验证通过" : "Pikafish UCI通信验证失败"),
+          error: uciOk && readyOk ? undefined : message
         });
       };
 
@@ -139,6 +148,7 @@ export class EngineInstaller {
 
           if (trimmed.startsWith("id name ")) {
             version = trimmed.slice("id name ".length);
+            this.manager.recordEngineOutput(trimmed);
           }
 
           if (trimmed === "uciok") {
@@ -171,7 +181,18 @@ export class EngineInstaller {
     if (!this.exists(sourcePath)) {
       return {
         ...this.getEngineStatus(),
+        fileValid: false,
+        available: false,
         message: `源文件不存在：${sourcePath}`
+      };
+    }
+
+    if (!/\.exe$/i.test(sourcePath)) {
+      return {
+        ...this.getEngineStatus(),
+        fileValid: false,
+        available: false,
+        message: "请选择有效的 Windows 可执行文件（.exe）"
       };
     }
 
@@ -189,6 +210,8 @@ export class EngineInstaller {
       ...this.manager.getStatus(),
       installed: true,
       installRequired: false,
+      available: false,
+      fileValid: undefined,
       message: overwrite ? "Pikafish引擎已更新" : "Pikafish引擎已安装"
     };
   }

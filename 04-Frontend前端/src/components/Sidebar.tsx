@@ -8,7 +8,7 @@ interface SidebarProps {
 const navItems: Array<{ key: PageKey; label: string }> = [
   { key: "home", label: "首页" },
   { key: "analysis", label: "AI分析" },
-  { key: "engine-setup", label: "引擎安装" },
+  { key: "engine-setup", label: "引擎设置" },
   { key: "engine-test", label: "AI测试" },
   { key: "review", label: "AI复盘" },
   { key: "review-report", label: "复盘报告" },

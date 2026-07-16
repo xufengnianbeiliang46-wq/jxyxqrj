@@ -7,6 +7,8 @@ export interface EngineStatus {
   path: string;
   version: string;
   running: boolean;
+  available?: boolean;
+  fileValid?: boolean;
   error?: string;
 }
 

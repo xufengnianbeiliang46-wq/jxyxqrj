@@ -401,6 +401,9 @@ export default function App() {
       if (status) {
         setEngineRuntimeStatus(status);
         setStatusMessage(status.message ?? "AI引擎安装完成");
+        if (status.installed) {
+          await handleStartEngine();
+        }
       }
     } catch (error) {
       setStatusMessage(error instanceof Error ? error.message : "AI引擎安装失败");
@@ -413,6 +416,9 @@ export default function App() {
       if (status) {
         setEngineRuntimeStatus(status);
         setStatusMessage(status.message ?? "AI引擎更新完成");
+        if (status.installed) {
+          await handleStartEngine();
+        }
       }
     } catch (error) {
       setStatusMessage(error instanceof Error ? error.message : "AI引擎更新失败");
@@ -433,7 +439,12 @@ export default function App() {
   }
 
   async function handleRefreshEngineStatus() {
-    await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
+    const status = await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
+    if (status?.installed && !status.running) {
+      await handleStartEngine();
+      return;
+    }
+
     setStatusMessage("AI引擎状态已刷新");
   }
 
@@ -818,6 +829,7 @@ export default function App() {
             onInstall={() => void handleInstallEngine()}
             onUpdate={() => void handleUpdateEngine()}
             onVerify={() => void handleVerifyEngine()}
+            onTestRun={handleRunTestPosition}
             onRefresh={() => void handleRefreshEngineStatus()}
           />
         ) : activePage === "engine-test" ? (
@@ -874,16 +886,18 @@ function isLegalTarget(position: Position, legalTargets: Position[]): boolean {
 async function refreshEngineRuntimeStatus(
   transport: ReturnType<typeof createRendererUciTransport>,
   setStatus: (status: EngineRuntimeStatus | ((status: EngineRuntimeStatus) => EngineRuntimeStatus)) => void
-): Promise<void> {
+): Promise<EngineRuntimeStatus | null> {
   if (!transport.queryStatus) {
-    return;
+    return null;
   }
 
   try {
     const status = await transport.queryStatus();
     setStatus(status);
+    return status;
   } catch {
     setStatus((currentStatus) => ({ ...currentStatus, running: false }));
+    return null;
   }
 }
 
@@ -897,6 +911,8 @@ function updateRuntimeStatusFromLog(status: EngineRuntimeStatus, entry: EngineLo
     return {
       ...status,
       installed: running ? true : status.installed,
+      available: running ? true : status.available,
+      fileValid: running ? true : status.fileValid,
       running,
       error: running ? undefined : status.error
     };
@@ -906,6 +922,8 @@ function updateRuntimeStatusFromLog(status: EngineRuntimeStatus, entry: EngineLo
     return {
       ...status,
       installed: true,
+      available: true,
+      fileValid: true,
       running: true,
       version: entry.message.slice("id name ".length),
       error: undefined
@@ -980,7 +998,7 @@ function getPageTitle(page: PageKey) {
   const titles: Record<PageKey, string> = {
     home: "核心分析工作台",
     analysis: "AI棋谱分析",
-    "engine-setup": "AI引擎安装",
+    "engine-setup": "AI引擎设置",
     "engine-test": "AI测试",
     review: "AI复盘中心",
     "review-report": "专业复盘报告",

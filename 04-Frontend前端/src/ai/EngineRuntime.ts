@@ -11,6 +11,8 @@ export interface EngineRuntimeStatus {
   path: string;
   version: string;
   running: boolean;
+  available?: boolean;
+  fileValid?: boolean;
   installRequired?: boolean;
   message?: string;
   error?: string;

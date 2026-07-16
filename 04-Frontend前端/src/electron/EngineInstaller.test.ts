@@ -20,6 +20,8 @@ describe("EngineInstaller", () => {
 
     expect(installer.getEngineStatus()).toMatchObject({
       installed: false,
+      available: false,
+      fileValid: false,
       installRequired: true,
       message: "未检测到 engines/pikafish.exe"
     });
@@ -44,8 +46,33 @@ describe("EngineInstaller", () => {
     expect(copied).toEqual([["C:\\download\\pikafish.exe", "C:\\project\\engines\\pikafish.exe"]]);
     expect(status).toMatchObject({
       installed: true,
+      available: false,
       installRequired: false,
+      fileValid: undefined,
       message: "Pikafish引擎已安装"
+    });
+  });
+
+  it("rejects non-exe engine source files before copying", () => {
+    const existing = new Set(["C:\\download\\pikafish.txt"]);
+    const copied: Array<[string, string]> = [];
+    const manager = new EngineManager({ config, cwd: "C:/project", exists: (path) => existing.has(path) });
+    const installer = new EngineInstaller({
+      manager,
+      exists: (path) => existing.has(path),
+      copyFile: (source, target) => {
+        copied.push([source, target]);
+      }
+    });
+
+    const status = installer.installEngine("C:\\download\\pikafish.txt");
+
+    expect(copied).toEqual([]);
+    expect(status).toMatchObject({
+      installed: false,
+      available: false,
+      fileValid: false,
+      message: "请选择有效的 Windows 可执行文件（.exe）"
     });
   });
 
@@ -71,11 +98,14 @@ describe("EngineInstaller", () => {
     expect(fakeProcess.stdin.writes).toEqual(["uci\n", "isready\n"]);
     expect(status).toMatchObject({
       ok: true,
+      available: true,
+      fileValid: true,
       uciOk: true,
       readyOk: true,
       version: "Pikafish Test",
       message: "Pikafish UCI通信验证通过"
     });
+    expect(installer.getEngineStatus().version).toBe("Pikafish Test");
   });
 });
 

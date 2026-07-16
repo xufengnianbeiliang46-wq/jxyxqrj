@@ -68,6 +68,8 @@ export class MockUciTransport implements UciTransport, EngineRuntimeControls {
       path: "mock://pikafish.exe",
       version: "Mock Pikafish 1.0",
       running: this.running,
+      available: true,
+      fileValid: true,
       installRequired: false,
       message: "Mock Pikafish已就绪"
     };
@@ -79,6 +81,8 @@ export class MockUciTransport implements UciTransport, EngineRuntimeControls {
       path: "mock://pikafish.exe",
       version: "Mock Pikafish 1.0",
       running: this.running,
+      available: true,
+      fileValid: true,
       installRequired: false,
       message: "Mock环境已模拟安装AI引擎"
     };
@@ -90,6 +94,8 @@ export class MockUciTransport implements UciTransport, EngineRuntimeControls {
       path: "mock://pikafish.exe",
       version: "Mock Pikafish 1.0",
       running: this.running,
+      available: true,
+      fileValid: true,
       installRequired: false,
       message: "Mock环境已模拟更新AI引擎"
     };
@@ -101,6 +107,8 @@ export class MockUciTransport implements UciTransport, EngineRuntimeControls {
       path: "mock://pikafish.exe",
       version: "Mock Pikafish 1.0",
       running: this.running,
+      available: true,
+      fileValid: true,
       installRequired: false,
       ok: true,
       uciOk: true,
