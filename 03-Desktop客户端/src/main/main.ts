@@ -1,14 +1,17 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
 import { registerAiEngineIpc } from "./aiEngineIpc";
+import { EngineManager } from "./EngineManager";
 import { PikafishProcessManager } from "./PikafishProcessManager";
 
 const pikafishManager = new PikafishProcessManager();
+const engineManager = new EngineManager({ processManager: pikafishManager });
 
 registerAiEngineIpc(
   ipcMain,
   pikafishManager,
-  () => BrowserWindow.getAllWindows().map((window) => window.webContents)
+  () => BrowserWindow.getAllWindows().map((window) => window.webContents),
+  engineManager
 );
 
 function createWindow(): void {

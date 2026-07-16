@@ -1,6 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { dirname, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { resolveEnginePath } from "./EngineManager";
 import { defaultEngineConfig, type EngineRuntimeConfig } from "./engine.config";
 
 export type SpawnPikafishProcess = (
@@ -8,6 +10,15 @@ export type SpawnPikafishProcess = (
   args: string[],
   options: { cwd: string; windowsHide: boolean }
 ) => ChildProcessWithoutNullStreams;
+
+export type EngineProcessStatus = "running" | "stopped";
+export type EngineLogDirection = "send" | "receive" | "status" | "error";
+
+export interface EngineLogEntry {
+  direction: EngineLogDirection;
+  message: string;
+  timestamp: string;
+}
 
 export class PikafishProcessManager {
   private process: ChildProcessWithoutNullStreams | null = null;
@@ -17,7 +28,8 @@ export class PikafishProcessManager {
 
   constructor(
     private readonly config: EngineRuntimeConfig = defaultEngineConfig,
-    private readonly spawnProcess: SpawnPikafishProcess = spawn
+    private readonly spawnProcess: SpawnPikafishProcess = spawn,
+    private readonly fileExists: (path: string) => boolean = existsSync
   ) {}
 
   async startEngine(): Promise<void> {
@@ -25,30 +37,56 @@ export class PikafishProcessManager {
       return;
     }
 
-    const enginePath = resolve(this.config.path);
-    const engineProcess = this.spawnProcess(enginePath, [], {
-      cwd: dirname(enginePath),
-      windowsHide: true
-    });
+    const enginePath = resolveEnginePath(this.config, { exists: this.fileExists });
+
+    if (!this.fileExists(enginePath)) {
+      const error = new Error(`找不到Pikafish引擎：${enginePath}`);
+      this.emitError(error);
+      throw error;
+    }
+
+    let engineProcess: ChildProcessWithoutNullStreams;
+
+    try {
+      engineProcess = this.spawnProcess(enginePath, [], {
+        cwd: dirname(enginePath),
+        windowsHide: true
+      });
+    } catch (error) {
+      const wrappedError = new Error(`Pikafish启动失败：${error instanceof Error ? error.message : String(error)}`);
+      this.emitError(wrappedError);
+      throw wrappedError;
+    }
+
     this.process = engineProcess;
     engineProcess.stdout.setEncoding("utf8");
     engineProcess.stderr.setEncoding("utf8");
     engineProcess.stdout.on("data", (chunk: string) => this.handleOutputChunk(chunk, "stdout"));
     engineProcess.stderr.on("data", (chunk: string) => this.handleOutputChunk(chunk, "stderr"));
-    engineProcess.once("exit", () => {
+    engineProcess.once("exit", (code, signal) => {
       this.process = null;
-      this.outputEmitter.emit("status", "stopped");
+      this.emitStatus("stopped");
+
+      if (code && code !== 0) {
+        this.emitError(new Error(`Pikafish进程异常退出，退出码：${code}`));
+      }
+
+      if (signal && signal !== "SIGTERM") {
+        this.emitError(new Error(`Pikafish进程被信号终止：${signal}`));
+      }
     });
 
     await new Promise<void>((resolveStart, rejectStart) => {
       engineProcess.once("spawn", () => {
-        this.outputEmitter.emit("status", "running");
+        this.emitStatus("running");
         this.applyEngineOptions();
         resolveStart();
       });
       engineProcess.once("error", (error) => {
         this.process = null;
-        rejectStart(error);
+        const wrappedError = new Error(`Pikafish启动失败：${error.message}`);
+        this.emitError(wrappedError);
+        rejectStart(wrappedError);
       });
     });
   }
@@ -58,17 +96,23 @@ export class PikafishProcessManager {
       return;
     }
 
+    const engineProcess = this.process;
     this.sendCommand("quit");
-    this.process.kill();
     this.process = null;
-    this.outputEmitter.emit("status", "stopped");
+
+    if (!engineProcess.kill()) {
+      this.emitStatus("stopped");
+    }
   }
 
   sendCommand(command: string): void {
     if (!this.process) {
-      throw new Error("Pikafish engine is not running");
+      const error = new Error("UCI通信错误：Pikafish引擎未运行");
+      this.emitError(error);
+      throw error;
     }
 
+    this.emitLog("send", command);
     this.process.stdin.write(`${command}\n`);
   }
 
@@ -77,9 +121,19 @@ export class PikafishProcessManager {
     return () => this.outputEmitter.off("output", handler);
   }
 
-  onStatus(handler: (status: "running" | "stopped") => void): () => void {
+  onStatus(handler: (status: EngineProcessStatus) => void): () => void {
     this.outputEmitter.on("status", handler);
     return () => this.outputEmitter.off("status", handler);
+  }
+
+  onLog(handler: (entry: EngineLogEntry) => void): () => void {
+    this.outputEmitter.on("log", handler);
+    return () => this.outputEmitter.off("log", handler);
+  }
+
+  onError(handler: (message: string) => void): () => void {
+    this.outputEmitter.on("error-message", handler);
+    return () => this.outputEmitter.off("error-message", handler);
   }
 
   isRunning(): boolean {
@@ -102,6 +156,27 @@ export class PikafishProcessManager {
       this.stderrBuffer = rest;
     }
 
-    lines.filter(Boolean).forEach((line) => this.outputEmitter.emit("output", line));
+    lines.filter(Boolean).forEach((line) => {
+      this.outputEmitter.emit("output", line);
+      this.emitLog(stream === "stdout" ? "receive" : "error", line);
+    });
+  }
+
+  private emitStatus(status: EngineProcessStatus): void {
+    this.outputEmitter.emit("status", status);
+    this.emitLog("status", status);
+  }
+
+  private emitError(error: Error): void {
+    this.outputEmitter.emit("error-message", error.message);
+    this.emitLog("error", error.message);
+  }
+
+  private emitLog(direction: EngineLogDirection, message: string): void {
+    this.outputEmitter.emit("log", {
+      direction,
+      message,
+      timestamp: new Date().toISOString()
+    } satisfies EngineLogEntry);
   }
 }

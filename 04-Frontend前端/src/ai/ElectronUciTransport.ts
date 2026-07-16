@@ -1,4 +1,5 @@
 import { MockUciTransport } from "./MockUciTransport";
+import type { EngineLogEntry, EngineRuntimeControls, EngineRuntimeStatus } from "./EngineRuntime";
 import type { UciTransport } from "./PikafishEngine";
 
 export type EngineProcessStatus = "missing-bridge" | "idle" | "starting" | "running" | "stopped";
@@ -7,8 +8,11 @@ export interface AiEngineBridge {
   start(): Promise<unknown>;
   stop(): Promise<unknown>;
   sendCommand(command: string): Promise<unknown>;
+  queryStatus?(): Promise<EngineRuntimeStatus>;
   onOutput(handler: (line: string) => void): () => void;
   onStatus?(handler: (status: "running" | "stopped") => void): () => void;
+  onLog?(handler: (entry: EngineLogEntry) => void): () => void;
+  onError?(handler: (message: string) => void): () => void;
 }
 
 declare global {
@@ -17,7 +21,7 @@ declare global {
   }
 }
 
-export class ElectronUciTransport implements UciTransport {
+export class ElectronUciTransport implements UciTransport, EngineRuntimeControls {
   private readonly handlers = new Set<(line: string) => void>();
   private cleanupOutput: (() => void) | null = null;
   private cleanupStatus: (() => void) | null = null;
@@ -63,12 +67,37 @@ export class ElectronUciTransport implements UciTransport {
     return this.status;
   }
 
+  async queryStatus(): Promise<EngineRuntimeStatus> {
+    return this.bridge.queryStatus?.() ?? {
+      installed: false,
+      path: "",
+      version: "unknown",
+      running: this.status === "running"
+    };
+  }
+
+  onLog(handler: (entry: EngineLogEntry) => void): () => void {
+    if (!this.bridge.onLog) {
+      return () => undefined;
+    }
+
+    return this.bridge.onLog(handler);
+  }
+
+  onError(handler: (message: string) => void): () => void {
+    if (!this.bridge.onError) {
+      return () => undefined;
+    }
+
+    return this.bridge.onError(handler);
+  }
+
   private emit(line: string): void {
     this.handlers.forEach((handler) => handler(line));
   }
 }
 
-export function createRendererUciTransport(): UciTransport {
+export function createRendererUciTransport(): UciTransport & EngineRuntimeControls {
   if (typeof window !== "undefined" && window.aiEngine) {
     return new ElectronUciTransport(window.aiEngine);
   }

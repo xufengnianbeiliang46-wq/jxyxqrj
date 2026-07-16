@@ -3,8 +3,10 @@ import { AnalysisQueue } from "./ai/AnalysisQueue";
 import { type EngineAnalysisResult, PikafishEngineAdapter } from "./ai/EngineAdapter";
 import { createRendererUciTransport } from "./ai/ElectronUciTransport";
 import { defaultEngineConfig } from "./ai/engine.config";
+import { defaultEngineRuntimeStatus, type EngineLogEntry, type EngineRuntimeStatus } from "./ai/EngineRuntime";
 import { PikafishEngine } from "./ai/PikafishEngine";
 import { AIAnalysis } from "./components/AIAnalysis";
+import { AIEngineStatus } from "./components/AIEngineStatus";
 import { ChessBoard } from "./components/ChessBoard";
 import { MoveList } from "./components/MoveList";
 import { Sidebar } from "./components/Sidebar";
@@ -48,6 +50,11 @@ export default function App() {
   const [activeReviewGameId, setActiveReviewGameId] = useState<string | null>(null);
   const [aiAnalysisResult, setAiAnalysisResult] = useState<EngineAnalysisResult | null>(null);
   const [engineStatus, setEngineStatus] = useState<"idle" | "starting" | "calculating" | "completed" | "error">("idle");
+  const [engineRuntimeStatus, setEngineRuntimeStatus] = useState<EngineRuntimeStatus>(() => ({
+    ...defaultEngineRuntimeStatus,
+    path: engineConfig.path
+  }));
+  const [engineLogs, setEngineLogs] = useState<EngineLogEntry[]>([]);
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
@@ -87,6 +94,58 @@ export default function App() {
     const timer = window.setTimeout(() => setStatusMessage("就绪"), 2200);
     return () => window.clearTimeout(timer);
   }, [statusMessage]);
+
+  useEffect(() => {
+    let active = true;
+    const refreshStatus = () => {
+      void uciTransport
+        .queryStatus?.()
+        .then((status) => {
+          if (active) {
+            setEngineRuntimeStatus(status);
+          }
+        })
+        .catch((error) => {
+          if (active) {
+            setEngineRuntimeStatus((status) => ({
+              ...status,
+              running: false,
+              version: status.version || "unknown"
+            }));
+            setEngineLogs((logs) =>
+              prependEngineLog(logs, {
+                direction: "error",
+                message: error instanceof Error ? error.message : "引擎状态查询失败",
+                timestamp: new Date().toISOString()
+              })
+            );
+          }
+        });
+    };
+
+    const cleanupLog = uciTransport.onLog?.((entry) => {
+      setEngineLogs((logs) => prependEngineLog(logs, entry));
+      setEngineRuntimeStatus((status) => updateRuntimeStatusFromLog(status, entry));
+    });
+    const cleanupError = uciTransport.onError?.((message) => {
+      setEngineLogs((logs) =>
+        prependEngineLog(logs, {
+          direction: "error",
+          message,
+          timestamp: new Date().toISOString()
+        })
+      );
+      setEngineRuntimeStatus((status) => ({ ...status, running: false }));
+    });
+
+    refreshStatus();
+
+    return () => {
+      active = false;
+      cleanupLog?.();
+      cleanupError?.();
+    };
+  }, [uciTransport]);
 
   function handlePointClick(position: Position, piece: Piece | null) {
     if (selectedPosition && isLegalTarget(position, legalTargets)) {
@@ -158,6 +217,7 @@ export default function App() {
   async function handleStartAnalysis() {
     setEngineStatus("starting");
     setStatusMessage("Pikafish分析任务已加入队列");
+    await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
 
     const task = analysisQueue.addTask({
       fen: boardState.fen,
@@ -171,9 +231,11 @@ export default function App() {
       const result = await task.promise;
       setAiAnalysisResult(result);
       setEngineStatus("completed");
+      await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
       setStatusMessage(`Pikafish分析完成：${result.bestMove ?? "暂无最佳走法"}`);
     } catch (error) {
       setEngineStatus("error");
+      await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
       setStatusMessage(error instanceof Error ? error.message : "Pikafish分析失败");
     }
   }
@@ -390,6 +452,12 @@ export default function App() {
 
             <div className="right-column">
               <AIAnalysis analysis={analysisState} onStartReview={handleStartCurrentReview} />
+              <AIEngineStatus
+                runtimeStatus={engineRuntimeStatus}
+                analysisStatus={engineStatus}
+                config={engineConfig}
+                logs={engineLogs}
+              />
               <section className="panel coach-summary">
                 <span className="eyebrow">当前步说明</span>
                 <p>{currentSummary}</p>
@@ -459,6 +527,44 @@ function formatGameTitle(game: GameRecord): string {
 
 function isLegalTarget(position: Position, legalTargets: Position[]): boolean {
   return legalTargets.some((target) => target.x === position.x && target.y === position.y);
+}
+
+async function refreshEngineRuntimeStatus(
+  transport: ReturnType<typeof createRendererUciTransport>,
+  setStatus: (status: EngineRuntimeStatus | ((status: EngineRuntimeStatus) => EngineRuntimeStatus)) => void
+): Promise<void> {
+  if (!transport.queryStatus) {
+    return;
+  }
+
+  try {
+    const status = await transport.queryStatus();
+    setStatus(status);
+  } catch {
+    setStatus((currentStatus) => ({ ...currentStatus, running: false }));
+  }
+}
+
+function prependEngineLog(logs: EngineLogEntry[], entry: EngineLogEntry): EngineLogEntry[] {
+  return [entry, ...logs].slice(0, 28);
+}
+
+function updateRuntimeStatusFromLog(status: EngineRuntimeStatus, entry: EngineLogEntry): EngineRuntimeStatus {
+  if (entry.direction === "status") {
+    return {
+      ...status,
+      running: entry.message === "running"
+    };
+  }
+
+  if (entry.direction === "receive" && entry.message.toLowerCase().startsWith("id name ")) {
+    return {
+      ...status,
+      version: entry.message.slice("id name ".length)
+    };
+  }
+
+  return status;
 }
 
 function PlaceholderPage({

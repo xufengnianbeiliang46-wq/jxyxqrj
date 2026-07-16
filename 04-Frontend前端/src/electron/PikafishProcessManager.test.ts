@@ -16,10 +16,12 @@ describe("PikafishProcessManager", () => {
       fakeProcess.spawnArgs = { command, args, options };
       queueMicrotask(() => fakeProcess.emit("spawn"));
       return fakeProcess as never;
-    });
+    }, () => true);
     const outputLines: string[] = [];
+    const logs: string[] = [];
 
     manager.onOutput((line) => outputLines.push(line));
+    manager.onLog((entry) => logs.push(`${entry.direction}:${entry.message}`));
     await manager.startEngine();
     manager.sendCommand("uci");
     fakeProcess.stdout.emit("data", "uciok\nreadyok\n");
@@ -34,7 +36,35 @@ describe("PikafishProcessManager", () => {
       "quit\n"
     ]);
     expect(outputLines).toEqual(["uciok", "readyok"]);
+    expect(logs).toEqual([
+      "status:running",
+      "send:setoption name Threads value 4",
+      "send:setoption name Hash value 512",
+      "send:uci",
+      "receive:uciok",
+      "receive:readyok",
+      "send:quit",
+      "status:stopped"
+    ]);
     expect(fakeProcess.killed).toBe(true);
+  });
+
+  it("reports a missing engine before spawning", async () => {
+    const config: EngineRuntimeConfig = {
+      path: "./engines/pikafish.exe",
+      depth: 18,
+      threads: 4,
+      hash: 512
+    };
+    const manager = new PikafishProcessManager(config, () => {
+      throw new Error("spawn should not run");
+    }, () => false);
+    const errors: string[] = [];
+
+    manager.onError((message) => errors.push(message));
+
+    await expect(manager.startEngine()).rejects.toThrow("找不到Pikafish引擎");
+    expect(errors[0]).toContain("找不到Pikafish引擎");
   });
 });
 

@@ -575,6 +575,117 @@ button {
   border-color: rgba(88, 184, 137, 0.26);
 }
 
+.engine-status-panel {
+  border-color: rgba(105, 167, 189, 0.24);
+}
+
+.engine-runtime-badge {
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 236, 197, 0.16);
+  border-radius: 999px;
+  color: #d7c8aa;
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 12px;
+}
+
+.engine-runtime-badge.running {
+  color: #cdeedc;
+  border-color: rgba(88, 184, 137, 0.28);
+  background: rgba(88, 184, 137, 0.12);
+}
+
+.engine-runtime-grid {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 9px 12px;
+  margin-top: 12px;
+}
+
+.engine-runtime-grid span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.engine-runtime-grid strong,
+.engine-runtime-grid code {
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  text-align: right;
+}
+
+.engine-runtime-grid code {
+  overflow: hidden;
+  font-family: Consolas, "Courier New", monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.engine-log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+.engine-log-header strong {
+  color: var(--blue);
+  font-size: 12px;
+}
+
+.engine-log-list {
+  max-height: 210px;
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+  overflow: auto;
+}
+
+.engine-log-list p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.engine-log-entry {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 7px;
+  align-items: center;
+  min-height: 30px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 236, 197, 0.08);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.026);
+}
+
+.engine-log-entry span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.engine-log-entry code {
+  min-width: 0;
+  overflow: hidden;
+  color: #d9ccb5;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.engine-log-entry.send code {
+  color: #f0c466;
+}
+
+.engine-log-entry.receive code {
+  color: #cdeedc;
+}
+
+.engine-log-entry.error code {
+  color: #f0a08f;
+}
+
 .placeholder-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
