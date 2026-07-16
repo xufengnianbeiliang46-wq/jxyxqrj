@@ -3,15 +3,21 @@ import { formatPosition, pieceDisplayName } from "../engine/XiangQiEngineAdapter
 
 interface AIAnalysisProps {
   analysis: AnalysisState;
+  onStartReview?: () => void;
 }
 
-export function AIAnalysis({ analysis }: AIAnalysisProps) {
+export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
   return (
     <aside className="analysis-panel">
       <section className="panel score-panel waiting-panel">
         <span className="eyebrow">AI分析状态</span>
         <strong>{analysis.statusText}</strong>
         <p>当前只读取规则引擎局面。Pikafish 接入后会填充评分、最佳走法、深度和 PV。</p>
+        {onStartReview ? (
+          <button type="button" className="analysis-action-button" onClick={onStartReview} disabled={analysis.moveCount === 0}>
+            开始复盘
+          </button>
+        ) : null}
       </section>
 
       <section className="panel">

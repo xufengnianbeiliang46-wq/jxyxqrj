@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { XiangQiEngineAdapter, type MoveRecord, type Piece } from "../engine/XiangQiEngineAdapter";
+import { createGameRecord, type GameRecord } from "../game/GameRecord";
+import { ReviewEngine } from "./ReviewEngine";
+
+describe("ReviewEngine", () => {
+  it("generates review records for every game move", () => {
+    const game = createPlayedGame();
+    const reviews = new ReviewEngine().analyzeGame(game);
+
+    expect(reviews).toHaveLength(2);
+    expect(reviews[0]).toMatchObject({
+      gameId: game.id,
+      moveNumber: 1,
+      userMove: "炮二平五",
+      severity: "good"
+    });
+    expect(reviews[1].userMove).toBe("马8进7");
+  });
+
+  it("marks a move as a blunder when the moved piece is captured immediately", () => {
+    const initialFen = new XiangQiEngineAdapter().getBoardState().fen;
+    const redRook: Piece = { id: "red-rook-risk", color: "red", type: "rook" };
+    const blackCannon: Piece = { id: "black-cannon", color: "black", type: "cannon" };
+    const game = createGameRecord({
+      redPlayerName: "红方",
+      blackPlayerName: "黑方",
+      initialFen,
+      currentFen: initialFen,
+      moves: [
+        createMoveRecord(redRook, { x: 0, y: 9 }, { x: 0, y: 5 }, null, "red", initialFen),
+        createMoveRecord(blackCannon, { x: 1, y: 2 }, { x: 0, y: 5 }, redRook, "black", initialFen)
+      ],
+      result: "ongoing",
+      note: "复盘错误检测测试"
+    });
+
+    const reviews = new ReviewEngine().analyzeGame(game);
+
+    expect(reviews[0].severity).toBe("blunder");
+    expect(reviews[0].evaluationAfter).toBeLessThan(reviews[0].evaluationBefore);
+    expect(reviews[0].explanation).toContain("规则模拟损失");
+  });
+});
+
+function createPlayedGame(): GameRecord {
+  const engine = new XiangQiEngineAdapter();
+  const initialFen = engine.getBoardState().fen;
+
+  engine.makeMove({ x: 7, y: 7 }, { x: 4, y: 7 });
+  const result = engine.makeMove({ x: 7, y: 0 }, { x: 6, y: 2 });
+
+  return {
+    ...createGameRecord({
+      redPlayerName: "红方",
+      blackPlayerName: "黑方",
+      initialFen,
+      currentFen: result.state.fen,
+      moves: result.state.history,
+      result: "ongoing",
+      note: "复盘生成测试"
+    }),
+    id: "game-review"
+  };
+}
+
+function createMoveRecord(
+  piece: Piece,
+  from: MoveRecord["from"],
+  to: MoveRecord["to"],
+  captured: Piece | null,
+  previousSideToMove: MoveRecord["previousSideToMove"],
+  fen: string
+): MoveRecord {
+  return {
+    move: { from, to },
+    from,
+    to,
+    piece,
+    captured,
+    timestamp: Date.now(),
+    previousSideToMove,
+    previousMoveNumber: 1,
+    fenBefore: fen,
+    fenAfter: fen
+  };
+}

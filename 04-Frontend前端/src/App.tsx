@@ -13,7 +13,10 @@ import { OpeningAnalyzer } from "./opening/OpeningAnalyzer";
 import { OpeningRepository } from "./opening/OpeningRepository";
 import { GameLibrary } from "./pages/GameLibrary";
 import { OpeningLibrary } from "./pages/OpeningLibrary";
+import { ReviewCenter } from "./pages/ReviewCenter";
 import { TrainingCenter } from "./pages/TrainingCenter";
+import { ReviewEngine } from "./review/ReviewEngine";
+import { ReviewRepository } from "./review/ReviewRepository";
 import { TrainingGenerator } from "./training/TrainingGenerator";
 import { TrainingRepository } from "./training/TrainingRepository";
 import { calculateTrainingStatistics } from "./training/TrainingTask";
@@ -24,12 +27,16 @@ export default function App() {
   const gameRepository = useMemo(() => new GameRepository(), []);
   const openingRepository = useMemo(() => new OpeningRepository(), []);
   const trainingRepository = useMemo(() => new TrainingRepository(), []);
+  const reviewRepository = useMemo(() => new ReviewRepository(), []);
+  const reviewEngine = useMemo(() => new ReviewEngine(), []);
   const [activePage, setActivePage] = useState<PageKey>("home");
   const [boardState, setBoardState] = useState<BoardState>(() => engine.getBoardState());
   const [initialFen, setInitialFen] = useState(() => engine.getBoardState().fen);
   const [savedGamesVersion, setSavedGamesVersion] = useState(0);
   const [savedOpeningsVersion, setSavedOpeningsVersion] = useState(0);
   const [savedTrainingVersion, setSavedTrainingVersion] = useState(0);
+  const [savedReviewsVersion, setSavedReviewsVersion] = useState(0);
+  const [activeReviewGameId, setActiveReviewGameId] = useState<string | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
@@ -40,6 +47,7 @@ export default function App() {
   const savedOpenings = useMemo(() => openingRepository.listOpenings(), [openingRepository, savedOpeningsVersion]);
   const savedTrainingTasks = useMemo(() => trainingRepository.listTasks(), [trainingRepository, savedTrainingVersion]);
   const trainingStatistics = useMemo(() => calculateTrainingStatistics(savedTrainingTasks), [savedTrainingTasks]);
+  const savedReviews = useMemo(() => reviewRepository.listReviews(), [reviewRepository, savedReviewsVersion]);
   const currentMoveText = lastMove
     ? `${boardState.history.length}. ${pieceDisplayName(lastMove.piece)} ${formatPosition(lastMove.from)}→${formatPosition(lastMove.to)}`
     : "初始局面";
@@ -247,6 +255,46 @@ export default function App() {
     setStatusMessage(updatedTask ? `${isCorrect ? "回答正确" : "已记录错题"}：${updatedTask.title}` : "训练任务不存在");
   }
 
+  function handleStartCurrentReview() {
+    if (boardState.history.length === 0) {
+      setStatusMessage("当前棋局暂无可复盘棋步");
+      return;
+    }
+
+    const game = createGameRecord({
+      redPlayerName: "红方",
+      blackPlayerName: "黑方",
+      initialFen,
+      currentFen: boardState.fen,
+      moves: boardState.history,
+      result: getGameResult(boardState),
+      note: "AI复盘临时棋谱"
+    });
+
+    gameRepository.saveGame(game);
+    setSavedGamesVersion((version) => version + 1);
+    analyzeAndSaveReview(game);
+    setActivePage("review");
+  }
+
+  function handleAnalyzeSavedGameReview(game: GameRecord) {
+    analyzeAndSaveReview(game);
+  }
+
+  function analyzeAndSaveReview(game: GameRecord) {
+    const reviews = reviewEngine.analyzeGame(game);
+
+    if (reviews.length === 0) {
+      setStatusMessage("该棋谱暂无可复盘棋步");
+      return;
+    }
+
+    reviewRepository.saveReview(reviews);
+    setSavedReviewsVersion((version) => version + 1);
+    setActiveReviewGameId(game.id);
+    setStatusMessage(`已完成复盘：${formatGameTitle(game)}，共 ${reviews.length} 步`);
+  }
+
   return (
     <div className="app-shell">
       <Sidebar activePage={activePage} onPageChange={setActivePage} />
@@ -298,7 +346,7 @@ export default function App() {
             </div>
 
             <div className="right-column">
-              <AIAnalysis analysis={analysisState} />
+              <AIAnalysis analysis={analysisState} onStartReview={handleStartCurrentReview} />
               <section className="panel coach-summary">
                 <span className="eyebrow">当前步说明</span>
                 <p>{currentSummary}</p>
@@ -311,6 +359,14 @@ export default function App() {
             onLoadGame={handleLoadLibraryGame}
             onDeleteGame={handleDeleteGame}
             onExportGame={handleExportGame}
+          />
+        ) : activePage === "review" ? (
+          <ReviewCenter
+            games={savedGames}
+            reviews={savedReviews}
+            activeGameId={activeReviewGameId}
+            onSelectGame={setActiveReviewGameId}
+            onAnalyzeGame={handleAnalyzeSavedGameReview}
           />
         ) : activePage === "openings" ? (
           <OpeningLibrary
@@ -372,6 +428,7 @@ function PlaceholderPage({
   const cards: Record<PageKey, Array<[string, string]>> = {
     home: [],
     analysis: [],
+    review: [],
     library: [
       ["棋谱搜索", "按棋手、开局、赛事和标签筛选棋谱。"],
       ["导入导出", "预留 PGN/XQF/CBL 等格式入口。"],
@@ -406,6 +463,7 @@ function getPageTitle(page: PageKey) {
   const titles: Record<PageKey, string> = {
     home: "核心分析工作台",
     analysis: "AI棋谱分析",
+    review: "AI复盘中心",
     library: "棋谱库",
     openings: "开局库",
     training: "AI训练中心",
