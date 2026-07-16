@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createReviewRecord } from "../review/ReviewRecord";
-import { filterReviewsByGame, formatEvaluationChange, reviewSeverityLabel } from "./ReviewCenter";
+import { batchStatusLabel, filterReviewsByGame, formatEvaluationChange, reviewSeverityLabel } from "./ReviewCenter";
 
 describe("ReviewCenter helpers", () => {
   const reviews = [
@@ -47,5 +47,14 @@ describe("ReviewCenter helpers", () => {
     expect(reviewSeverityLabel("blunder")).toBe("严重失误");
     expect(reviewSeverityLabel("mistake")).toBe("错着");
     expect(formatEvaluationChange(reviews[1])).toBe("12 → -240 (-252)");
+  });
+
+  it("formats batch analysis task statuses", () => {
+    expect(batchStatusLabel("idle")).toBe("等待");
+    expect(batchStatusLabel("running")).toBe("分析中");
+    expect(batchStatusLabel("paused")).toBe("已暂停");
+    expect(batchStatusLabel("cancelled")).toBe("已取消");
+    expect(batchStatusLabel("completed")).toBe("完成");
+    expect(batchStatusLabel("failed")).toBe("错误");
   });
 });

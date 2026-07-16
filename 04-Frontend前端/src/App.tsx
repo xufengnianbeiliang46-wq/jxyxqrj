@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalysisQueue } from "./ai/AnalysisQueue";
+import { AnalysisCache } from "./ai/AnalysisCache";
+import { BatchAnalysis, type BatchAnalysisProgress, type BatchAnalysisStatus } from "./ai/BatchAnalysis";
 import { type EngineAnalysisResult, PikafishEngineAdapter } from "./ai/EngineAdapter";
 import { createRendererUciTransport } from "./ai/ElectronUciTransport";
 import { EngineLogger } from "./ai/EngineLogger";
@@ -42,11 +44,13 @@ export default function App() {
   const trainingRepository = useMemo(() => new TrainingRepository(), []);
   const reviewRepository = useMemo(() => new ReviewRepository(), []);
   const engineLogger = useMemo(() => new EngineLogger(), []);
+  const analysisCache = useMemo(() => new AnalysisCache(), []);
   const [engineConfig, setEngineConfig] = useState(() => loadAISettings());
   const uciTransport = useMemo(() => createRendererUciTransport(), []);
   const pikafishEngine = useMemo(() => new PikafishEngine(uciTransport), [uciTransport]);
   const aiEngineAdapter = useMemo(() => new PikafishEngineAdapter(pikafishEngine), [pikafishEngine]);
   const reviewEngine = useMemo(() => new ReviewEngine(aiEngineAdapter), [aiEngineAdapter]);
+  const batchAnalysis = useMemo(() => new BatchAnalysis(aiEngineAdapter, analysisCache), [aiEngineAdapter, analysisCache]);
   const analysisQueue = useMemo(() => new AnalysisQueue(aiEngineAdapter), [aiEngineAdapter]);
   const [activePage, setActivePage] = useState<PageKey>("home");
   const [boardState, setBoardState] = useState<BoardState>(() => engine.getBoardState());
@@ -63,6 +67,8 @@ export default function App() {
     path: engineConfig.path
   }));
   const [engineVerificationStatus, setEngineVerificationStatus] = useState<EngineRuntimeStatus | null>(null);
+  const [batchProgress, setBatchProgress] = useState<BatchAnalysisProgress | null>(null);
+  const [batchStatus, setBatchStatus] = useState<BatchAnalysisStatus>("idle");
   const [engineLogs, setEngineLogs] = useState<EngineLogEntry[]>(() => engineLogger.list().slice(0, 28));
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
@@ -548,18 +554,45 @@ export default function App() {
 
   async function analyzeAndSaveReview(game: GameRecord) {
     setStatusMessage("AI复盘分析中");
-    const reviews = await reviewEngine.analyzeGameWithAI(game);
-
-    if (reviews.length === 0) {
-      setStatusMessage("该棋谱暂无可复盘棋步");
-      return;
-    }
-
-    reviewRepository.saveReview(reviews);
-    setSavedReviewsVersion((version) => version + 1);
+    setBatchStatus("running");
+    setBatchProgress(null);
     setActiveReviewGameId(game.id);
-    setActivePage("review");
-    setStatusMessage(`已完成复盘：${formatGameTitle(game)}，共 ${reviews.length} 步`);
+
+    try {
+      const reviews = await batchAnalysis.start(
+        game,
+        {
+          depth: engineConfig.depth,
+          threads: engineConfig.threads,
+          hash: engineConfig.hash,
+          multiPV: engineConfig.multiPV
+        },
+        (progress) => {
+          setBatchProgress(progress);
+          setBatchStatus(progress.status);
+        }
+      );
+
+      if (reviews.length === 0) {
+        setStatusMessage(batchAnalysis.getStatus() === "cancelled" ? "AI复盘已取消" : "该棋谱暂无可复盘棋步");
+        return;
+      }
+
+      reviewRepository.saveReview(reviews);
+      setSavedReviewsVersion((version) => version + 1);
+      setActiveReviewGameId(game.id);
+      setActivePage("review");
+      setBatchStatus(batchAnalysis.getStatus());
+      setStatusMessage(`已完成复盘：${formatGameTitle(game)}，共 ${reviews.length} 步`);
+    } catch (error) {
+      const fallbackReviews = reviewEngine.analyzeGame(game);
+      reviewRepository.saveReview(fallbackReviews);
+      setSavedReviewsVersion((version) => version + 1);
+      setActiveReviewGameId(game.id);
+      setActivePage("review");
+      setBatchStatus("failed");
+      setStatusMessage(error instanceof Error ? `AI复盘失败，已使用规则复盘：${error.message}` : "AI复盘失败，已使用规则复盘");
+    }
   }
 
   return (
@@ -644,6 +677,23 @@ export default function App() {
             activeGameId={activeReviewGameId}
             onSelectGame={setActiveReviewGameId}
             onAnalyzeGame={handleAnalyzeSavedGameReview}
+            batchProgress={batchProgress}
+            batchStatus={batchStatus}
+            onPauseBatch={() => {
+              batchAnalysis.pause();
+              setBatchStatus("paused");
+              setStatusMessage("AI复盘已暂停");
+            }}
+            onResumeBatch={() => {
+              batchAnalysis.resume();
+              setBatchStatus("running");
+              setStatusMessage("AI复盘继续");
+            }}
+            onCancelBatch={() => {
+              batchAnalysis.cancel();
+              setBatchStatus("cancelled");
+              setStatusMessage("AI复盘取消中");
+            }}
           />
         ) : activePage === "openings" ? (
           <OpeningLibrary

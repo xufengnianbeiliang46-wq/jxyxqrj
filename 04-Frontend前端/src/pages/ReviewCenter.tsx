@@ -1,3 +1,4 @@
+import type { BatchAnalysisProgress, BatchAnalysisStatus } from "../ai/BatchAnalysis";
 import { useEffect, useMemo, useState } from "react";
 import type { GameRecord } from "../game/GameRecord";
 import type { ReviewRecord, ReviewSeverity } from "../review/ReviewRecord";
@@ -8,9 +9,25 @@ interface ReviewCenterProps {
   activeGameId: string | null;
   onSelectGame: (gameId: string) => void;
   onAnalyzeGame: (game: GameRecord) => void;
+  batchProgress?: BatchAnalysisProgress | null;
+  batchStatus?: BatchAnalysisStatus;
+  onPauseBatch?: () => void;
+  onResumeBatch?: () => void;
+  onCancelBatch?: () => void;
 }
 
-export function ReviewCenter({ games, reviews, activeGameId, onSelectGame, onAnalyzeGame }: ReviewCenterProps) {
+export function ReviewCenter({
+  games,
+  reviews,
+  activeGameId,
+  onSelectGame,
+  onAnalyzeGame,
+  batchProgress,
+  batchStatus = "idle",
+  onPauseBatch,
+  onResumeBatch,
+  onCancelBatch
+}: ReviewCenterProps) {
   const [selectedMoveNumber, setSelectedMoveNumber] = useState<number | null>(null);
   const activeGame = games.find((game) => game.id === activeGameId) ?? games[0] ?? null;
   const activeReviews = useMemo(
@@ -31,9 +48,9 @@ export function ReviewCenter({ games, reviews, activeGameId, onSelectGame, onAna
     <section className="review-center">
       <div className="review-toolbar panel">
         <div>
-          <span className="eyebrow">AI Review Framework</span>
+          <span className="eyebrow">Professional AI Review</span>
           <h2>AI复盘中心</h2>
-          <p>当前使用规则模拟评估每一步，后续可替换为 Pikafish 真实评分、最佳走法和 PV。</p>
+          <p>使用 Pikafish 对棋谱逐步评分，标记正常、错着与严重失误，并保留最佳着法和AI解释。</p>
         </div>
         <div className="review-game-list">
           {games.length === 0 ? (
@@ -56,7 +73,7 @@ export function ReviewCenter({ games, reviews, activeGameId, onSelectGame, onAna
       <div className="review-summary-grid">
         <div className="metric-card">
           <span>已分析步数</span>
-          <strong>{activeReviews.length}</strong>
+          <strong>{batchProgress?.currentMove ?? activeReviews.length}</strong>
         </div>
         <div className="metric-card">
           <span>错误步骤</span>
@@ -65,6 +82,10 @@ export function ReviewCenter({ games, reviews, activeGameId, onSelectGame, onAna
         <div className="metric-card">
           <span>严重失误</span>
           <strong>{issueReviews.filter((review) => review.severity === "blunder").length}</strong>
+        </div>
+        <div className="metric-card">
+          <span>任务状态</span>
+          <strong>{batchStatusLabel(batchStatus)}</strong>
         </div>
       </div>
 
@@ -75,10 +96,30 @@ export function ReviewCenter({ games, reviews, activeGameId, onSelectGame, onAna
               <span className="eyebrow">分析时间线</span>
               <h3>{activeGame ? `${activeGame.redPlayerName} 对 ${activeGame.blackPlayerName}` : "暂无棋谱"}</h3>
             </div>
-            <button type="button" onClick={() => activeGame && onAnalyzeGame(activeGame)} disabled={!activeGame}>
-              开始复盘
-            </button>
+            <div className="review-task-actions">
+              <button type="button" onClick={() => activeGame && onAnalyzeGame(activeGame)} disabled={!activeGame || batchStatus === "running" || batchStatus === "paused"}>
+                开始
+              </button>
+              <button type="button" onClick={onPauseBatch} disabled={batchStatus !== "running"}>
+                暂停
+              </button>
+              <button type="button" onClick={onResumeBatch} disabled={batchStatus !== "paused"}>
+                继续
+              </button>
+              <button type="button" onClick={onCancelBatch} disabled={batchStatus !== "running" && batchStatus !== "paused"}>
+                取消
+              </button>
+            </div>
           </div>
+
+          {batchProgress ? (
+            <div className="review-progress">
+              <span>{batchProgress.currentMove} / {batchProgress.totalMoves}</span>
+              <div>
+                <i style={{ width: `${batchProgress.totalMoves ? (batchProgress.currentMove / batchProgress.totalMoves) * 100 : 0}%` }} />
+              </div>
+            </div>
+          ) : null}
 
           {activeReviews.length === 0 ? (
             <div className="library-empty">选择棋谱并点击开始复盘，生成评价变化、错误标记和推荐走法。</div>
@@ -109,6 +150,8 @@ export function ReviewCenter({ games, reviews, activeGameId, onSelectGame, onAna
                 <strong>{reviewSeverityLabel(selectedReview.severity)}</strong>
                 <span>推荐走法</span>
                 <strong>{selectedReview.bestMove}</strong>
+                <span>AI评分</span>
+                <strong>{selectedReview.evaluationAfter}</strong>
                 <span>评价变化</span>
                 <strong>{formatEvaluationChange(selectedReview)}</strong>
                 <span>局面FEN</span>
@@ -167,4 +210,17 @@ export function formatEvaluationChange(review: ReviewRecord): string {
   const sign = delta > 0 ? "+" : "";
 
   return `${review.evaluationBefore} → ${review.evaluationAfter} (${sign}${delta})`;
+}
+
+export function batchStatusLabel(status: BatchAnalysisStatus): string {
+  const labels: Record<BatchAnalysisStatus, string> = {
+    idle: "等待",
+    running: "分析中",
+    paused: "已暂停",
+    cancelled: "已取消",
+    completed: "完成",
+    failed: "错误"
+  };
+
+  return labels[status];
 }
