@@ -1,48 +1,96 @@
 # 06-AI引擎
 
-## 模块职责
+本模块当前实现中国象棋基础规则引擎。此阶段不接入 Pikafish，不做 AI 计算，只提供可复用的棋盘、棋子、走法、规则和 FEN 能力。
 
-本模块负责 Pikafish 接入与 AI 分析能力封装。
+## 技术栈
 
-## 负责内容
+- TypeScript
+- Vitest
 
-- Pikafish 二进制路径管理。
-- 引擎进程启动、停止、重启。
-- 引擎协议适配。
-- 局面分析。
-- 多变化 PV 解析。
-- 分析深度、线程数、哈希大小配置。
-- 引擎异常检测。
-- 分析结果标准化。
+## 项目结构
 
-## 不负责内容
+```text
+06-AI引擎/
+├── package.json
+├── tsconfig.json
+├── vitest.config.ts
+└── src/
+    ├── board.ts
+    ├── fen.ts
+    ├── index.ts
+    ├── move.ts
+    ├── pieces.ts
+    ├── rules.ts
+    ├── rules-engine.test.ts
+    ├── types.ts
+    └── utils.ts
+```
 
-- 不实现 UI。
-- 不保存棋谱数据库。
-- 不直接服务 Desktop 或 Web。
-- 不处理用户账号或权限。
+## 安装依赖
 
-## 输出结果建议
+```bash
+npm install
+```
 
-统一输出结构应包含：
+如果 PowerShell 禁止执行 `npm.ps1`，可使用：
 
-- 当前局面。
-- 搜索深度。
-- 评分。
-- 推荐着法。
-- 多变化路线。
-- 节点数。
-- 用时。
-- 原始引擎信息。
+```bash
+npm.cmd install
+```
 
-## 与 Backend 的关系
+## 测试
 
-Backend 创建分析任务，AI 引擎模块执行具体分析。前端不能直接依赖 Pikafish 的协议细节。
+```bash
+npm run test
+```
 
-## 未来扩展
+## 构建
 
-- 多引擎支持。
-- 引擎对比分析。
-- 云端引擎池。
-- 批量分析队列。
-- 分析缓存。
+```bash
+npm run build
+```
+
+## 已实现
+
+- 9×10 棋盘模型。
+- 棋子对象与当前局面状态。
+- 帅/将、仕/士、相/象、马、车、炮、兵/卒走法。
+- 合法走法生成。
+- 非法移动判断。
+- 执行移动与撤销移动。
+- 将军判断。
+- 被将军判断。
+- 基础将死判断。
+- 红黑方回合。
+- FEN 保存和加载。
+- 规则引擎接口层，可供 React、Electron、Backend 调用。
+
+## Engine API
+
+```ts
+import { XiangqiEngine } from "./src";
+
+const engine = new XiangqiEngine();
+const moves = engine.getLegalMoves({ x: 7, y: 7 });
+const record = engine.makeMove({ from: { x: 7, y: 7 }, to: { x: 4, y: 7 } });
+const state = engine.getBoardState();
+engine.undoMove();
+```
+
+主要接口：
+
+- `getLegalMoves(from?)`：获取当前玩家全部合法走法，传入坐标时只返回该棋子的合法走法。
+- `makeMove(move)`：执行合法走法，返回带起点、终点、棋子、吃子、时间、FEN 前后状态的 `MoveRecord`。
+- `undoMove()`：撤销上一步，返回被撤销的 `MoveRecord`，无历史时返回 `null`。
+- `getBoardState()`：返回当前玩家、历史棋步、棋盘快照、FEN、将军状态和结束状态。
+- `isCheck(color?)`：判断指定方是否被将军，默认判断当前行棋方。
+- `isGameOver()`：判断当前局面是否结束。
+- `getFEN()` / `loadFEN(fen)`：保存和加载局面。
+
+## 当前不包含
+
+- Pikafish 接入。
+- AI 搜索。
+- 局面评分。
+- 长将、长捉等高级裁判规则。
+- 和棋、自然限着等比赛规则。

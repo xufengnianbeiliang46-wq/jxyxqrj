@@ -314,6 +314,10 @@ button {
     0 12px 20px rgba(0, 0, 0, 0.4);
 }
 
+.piece.inactive {
+  cursor: default;
+}
+
 .piece-name {
   font-size: clamp(18px, 2.6vh, 25px);
   font-weight: 800;
@@ -399,7 +403,7 @@ button {
   width: 100%;
   min-height: 38px;
   display: grid;
-  grid-template-columns: 28px 14px 1fr 48px;
+  grid-template-columns: 28px 14px 74px 1fr 92px;
   align-items: center;
   gap: 8px;
   padding: 0 10px;
@@ -415,9 +419,21 @@ button {
 }
 
 .move-index,
-.move-score {
+.move-details,
+.capture-tag {
   color: var(--muted);
   font-size: 12px;
+}
+
+.capture-tag {
+  text-align: right;
+}
+
+.empty-record {
+  padding: 12px;
+  border: 1px dashed rgba(255, 236, 197, 0.16);
+  border-radius: 7px;
+  color: var(--muted);
 }
 
 .side-dot {

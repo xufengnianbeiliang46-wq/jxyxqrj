@@ -1,55 +1,42 @@
-import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
-import type { BoardPoint, ChessPiece, MoveRecord } from "../types";
-import {
-  clampBoardPoint,
-  createBoardLines,
-  getLastMoveHighlight,
-  getPiecePositions,
-  gridX,
-  gridY
-} from "../utils/boardModel";
+import { useMemo, type CSSProperties, type MouseEvent } from "react";
+import type { BoardCell, MoveRecord, Piece, Position } from "../engine/XiangQiEngineAdapter";
+import { pieceTypeLabel } from "../engine/XiangQiEngineAdapter";
+import { clampBoardPoint, createBoardLines, gridX, gridY } from "../utils/boardModel";
 
 interface ChessBoardProps {
-  pieces: ChessPiece[];
-  moves: MoveRecord[];
-  currentMoveIndex: number;
+  board: BoardCell[][];
+  currentPlayer: Piece["color"];
+  legalMoves: Position[];
+  selectedPosition: Position | null;
+  lastMove: MoveRecord | null;
   showCoordinates?: boolean;
-  onFeedback: (message: string) => void;
+  onPointClick: (position: Position, piece: Piece | null) => void;
 }
 
 export function ChessBoard({
-  pieces,
-  moves,
-  currentMoveIndex,
+  board,
+  currentPlayer,
+  legalMoves,
+  selectedPosition,
+  lastMove,
   showCoordinates = true,
-  onFeedback
+  onPointClick
 }: ChessBoardProps) {
   const boardLines = useMemo(createBoardLines, []);
-  const positions = useMemo(
-    () => getPiecePositions(pieces, moves, currentMoveIndex),
-    [pieces, moves, currentMoveIndex]
-  );
-  const lastMove = getLastMoveHighlight(moves, currentMoveIndex);
-  const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null);
-  const selected = positions.find((item) => item.piece.id === selectedPieceId);
-
-  function handlePieceClick(piece: ChessPiece, event: MouseEvent<HTMLButtonElement>) {
-    event.stopPropagation();
-    setSelectedPieceId(piece.id);
-    onFeedback(`已选中${piece.side === "red" ? "红方" : "黑方"} ${piece.name}（编号 ${piece.code}）`);
-  }
 
   function handleBoardClick(event: MouseEvent<HTMLDivElement>) {
-    if (!selected) {
-      onFeedback("请先点击棋子进行选中");
-      return;
-    }
-
     const clickedPoint = getBoardPointFromClick(event);
     const point = clampBoardPoint(clickedPoint);
-    onFeedback(`模拟移动：${selected.piece.name} -> ${point.x},${point.y}`);
-    setSelectedPieceId(null);
+    const cell = board[point.y]?.[point.x];
+    onPointClick(point, cell?.piece ?? null);
   }
+
+  function handlePieceClick(position: Position, piece: Piece, event: MouseEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+    onPointClick(position, piece);
+  }
+
+  const pieces = board.flat().filter((cell) => cell.piece);
 
   return (
     <div className="chess-board-shell">
@@ -89,19 +76,27 @@ export function ChessBoard({
           </>
         )}
 
-        {selected && renderMoveHints(selected.position)}
+        {legalMoves.map((move) => (
+          <span
+            key={`${move.x}-${move.y}`}
+            className="move-hint"
+            style={{ "--x": move.x, "--y": move.y } as CSSProperties}
+          />
+        ))}
 
-        {positions.map(({ piece, position }) => (
+        {pieces.map(({ piece, position }) => (
           <button
             type="button"
-            key={piece.id}
-            className={`piece ${piece.side} ${selectedPieceId === piece.id ? "selected" : ""}`}
+            key={piece!.id}
+            className={`piece ${piece!.color} ${isSamePosition(selectedPosition, position) ? "selected" : ""} ${
+              piece!.color !== currentPlayer ? "inactive" : ""
+            }`}
             style={{ "--x": position.x, "--y": position.y } as CSSProperties}
-            onClick={(event) => handlePieceClick(piece, event)}
-            aria-label={`${piece.side === "red" ? "红方" : "黑方"}${piece.name}${piece.code}`}
+            onClick={(event) => handlePieceClick(position, piece!, event)}
+            aria-label={`${piece!.color === "red" ? "红方" : "黑方"}${pieceTypeLabel(piece!.type)}${piece!.id}`}
           >
-            <span className="piece-code">{piece.code}</span>
-            <span className="piece-name">{piece.name}</span>
+            <span className="piece-code">{piece!.id}</span>
+            <span className="piece-name">{pieceTypeLabel(piece!.type)}</span>
           </button>
         ))}
       </div>
@@ -126,23 +121,7 @@ function CoordinateLayer() {
   );
 }
 
-function renderMoveHints(position: BoardPoint) {
-  const hints = [
-    { x: position.x, y: position.y - 1 },
-    { x: position.x + 1, y: position.y },
-    { x: position.x - 1, y: position.y }
-  ].map(clampBoardPoint).filter((hint) => hint.x !== position.x || hint.y !== position.y);
-
-  return hints.map((hint) => (
-    <span
-      key={`${hint.x}-${hint.y}`}
-      className="move-hint"
-      style={{ "--x": hint.x, "--y": hint.y } as CSSProperties}
-    />
-  ));
-}
-
-function getBoardPointFromClick(event: MouseEvent<HTMLDivElement>): BoardPoint {
+function getBoardPointFromClick(event: MouseEvent<HTMLDivElement>): Position {
   const rect = event.currentTarget.getBoundingClientRect();
   const padX = rect.width * 0.08;
   const padY = rect.height * 0.07;
@@ -155,9 +134,13 @@ function getBoardPointFromClick(event: MouseEvent<HTMLDivElement>): BoardPoint {
   };
 }
 
-export function getPieceGridStyle(point: BoardPoint): CSSProperties {
+export function getPieceGridStyle(point: Position): CSSProperties {
   return {
     left: `${gridX(point.x)}%`,
     top: `${gridY(point.y)}%`
   };
+}
+
+function isSamePosition(a: Position | null, b: Position): boolean {
+  return Boolean(a && a.x === b.x && a.y === b.y);
 }

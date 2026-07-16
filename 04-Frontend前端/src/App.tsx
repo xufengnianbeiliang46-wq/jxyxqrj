@@ -4,24 +4,32 @@ import { ChessBoard } from "./components/ChessBoard";
 import { MoveList } from "./components/MoveList";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
-import { initialPieces, mockAnalysis, mockMoves } from "./data/mockData";
+import { mockAnalysis } from "./data/mockData";
+import { XiangQiEngineAdapter, formatPosition, pieceDisplayName, type BoardState, type Piece, type Position } from "./engine/XiangQiEngineAdapter";
 import type { PageKey } from "./types";
 
 export default function App() {
+  const engine = useMemo(() => new XiangQiEngineAdapter(), []);
   const [activePage, setActivePage] = useState<PageKey>("home");
-  const [currentMoveIndex, setCurrentMoveIndex] = useState(0);
+  const [boardState, setBoardState] = useState<BoardState>(() => engine.getBoardState());
+  const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
+  const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
 
-  const currentMove = mockMoves[currentMoveIndex];
-  const currentMoveText = currentMove ? `${currentMove.index}. ${currentMove.notation}` : "初始局面";
+  const lastMove = boardState.history.length > 0 ? boardState.history[boardState.history.length - 1] : null;
+  const currentMoveText = lastMove
+    ? `${boardState.history.length}. ${pieceDisplayName(lastMove.piece)} ${formatPosition(lastMove.from)}→${formatPosition(lastMove.to)}`
+    : "初始局面";
 
   const currentSummary = useMemo(() => {
-    if (!currentMove) {
+    if (!lastMove) {
       return "当前显示初始局面，等待选择棋步。";
     }
 
-    return currentMove.comment;
-  }, [currentMove]);
+    return `${pieceDisplayName(lastMove.piece)} 从 ${formatPosition(lastMove.from)} 到 ${formatPosition(lastMove.to)}。${
+      lastMove.captured ? `吃掉 ${pieceDisplayName(lastMove.captured)}。` : "未发生吃子。"
+    }`;
+  }, [lastMove]);
 
   useEffect(() => {
     if (statusMessage === "就绪") return;
@@ -30,19 +38,71 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [statusMessage]);
 
-  function handleMoveSelect(index: number) {
-    setCurrentMoveIndex(index);
-    setStatusMessage(`已跳转到：${mockMoves[index].notation}`);
+  function handlePointClick(position: Position, piece: Piece | null) {
+    if (selectedPosition && isLegalTarget(position, legalTargets)) {
+      const result = engine.makeMove(selectedPosition, position);
+      setBoardState(result.state);
+      setSelectedPosition(null);
+      setLegalTargets([]);
+
+      if (!result.success) {
+        setStatusMessage(result.error ?? "非法移动");
+        return;
+      }
+
+      if (result.state.gameOver) {
+        setStatusMessage(`游戏结束，${result.state.winner === "red" ? "红方" : "黑方"}获胜`);
+        return;
+      }
+
+      if (result.state.inCheck[result.state.currentPlayer]) {
+        setStatusMessage(`${result.state.currentPlayer === "red" ? "红方" : "黑方"}被将军`);
+        return;
+      }
+
+      setStatusMessage("走法已执行");
+      return;
+    }
+
+    if (selectedPosition && (!piece || piece.color !== boardState.currentPlayer)) {
+      const result = engine.makeMove(selectedPosition, position);
+      setBoardState(result.state);
+
+      if (!result.success) {
+        setStatusMessage("非法移动");
+        return;
+      }
+
+      setSelectedPosition(null);
+      setLegalTargets([]);
+      setStatusMessage("走法已执行");
+      return;
+    }
+
+    if (!piece) {
+      setSelectedPosition(null);
+      setLegalTargets([]);
+      setStatusMessage("请选择当前方棋子");
+      return;
+    }
+
+    if (piece.color !== boardState.currentPlayer) {
+      setStatusMessage(`当前轮到${boardState.currentPlayer === "red" ? "红方" : "黑方"}行棋`);
+      return;
+    }
+
+    const moves = engine.getLegalMoves(position);
+    setSelectedPosition(position);
+    setLegalTargets(moves.map((move) => move.to));
+    setStatusMessage(moves.length > 0 ? `已选中 ${pieceDisplayName(piece)}，可走 ${moves.length} 步` : "该棋子暂无合法走法");
   }
 
-  function handlePrevious() {
-    setCurrentMoveIndex((index) => Math.max(-1, index - 1));
-    setStatusMessage("已回到上一步");
-  }
-
-  function handleNext() {
-    setCurrentMoveIndex((index) => Math.min(mockMoves.length - 1, index + 1));
-    setStatusMessage("已前进到下一步");
+  function handleUndo() {
+    const result = engine.undoMove();
+    setBoardState(result.state);
+    setSelectedPosition(null);
+    setLegalTargets([]);
+    setStatusMessage(result.success ? "已撤销上一步" : result.error ?? "没有可撤销的棋步");
   }
 
   return (
@@ -59,8 +119,8 @@ export default function App() {
             <button type="button" onClick={() => setStatusMessage("已模拟开始分析")}>
               开始分析
             </button>
-            <button type="button" onClick={() => setStatusMessage("已模拟保存棋谱")}>
-              保存棋谱
+            <button type="button" onClick={handleUndo}>
+              撤销
             </button>
           </div>
         </header>
@@ -77,19 +137,18 @@ export default function App() {
                   <span className="move-pill">{currentMoveText}</span>
                 </div>
                 <ChessBoard
-                  pieces={initialPieces}
-                  moves={mockMoves}
-                  currentMoveIndex={currentMoveIndex}
-                  onFeedback={setStatusMessage}
+                  board={boardState.board}
+                  currentPlayer={boardState.currentPlayer}
+                  legalMoves={legalTargets}
+                  selectedPosition={selectedPosition}
+                  lastMove={lastMove}
+                  onPointClick={handlePointClick}
                 />
               </section>
 
               <MoveList
-                moves={mockMoves}
-                currentMoveIndex={currentMoveIndex}
-                onMoveSelect={handleMoveSelect}
-                onPrevious={handlePrevious}
-                onNext={handleNext}
+                records={boardState.history}
+                onUndo={handleUndo}
               />
             </div>
 
@@ -109,6 +168,10 @@ export default function App() {
       <StatusBar message={statusMessage} currentMoveText={currentMoveText} />
     </div>
   );
+}
+
+function isLegalTarget(position: Position, legalTargets: Position[]): boolean {
+  return legalTargets.some((target) => target.x === position.x && target.y === position.y);
 }
 
 function PlaceholderPage({

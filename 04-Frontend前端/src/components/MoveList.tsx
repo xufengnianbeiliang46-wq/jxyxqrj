@@ -1,14 +1,11 @@
-import type { MoveRecord } from "../types";
+import { formatPosition, pieceDisplayName, type MoveRecord } from "../engine/XiangQiEngineAdapter";
 
 interface MoveListProps {
-  moves: MoveRecord[];
-  currentMoveIndex: number;
-  onMoveSelect: (index: number) => void;
-  onPrevious: () => void;
-  onNext: () => void;
+  records: MoveRecord[];
+  onUndo: () => void;
 }
 
-export function MoveList({ moves, currentMoveIndex, onMoveSelect, onPrevious, onNext }: MoveListProps) {
+export function MoveList({ records, onUndo }: MoveListProps) {
   return (
     <section className="move-list panel">
       <div className="panel-header">
@@ -17,29 +14,28 @@ export function MoveList({ moves, currentMoveIndex, onMoveSelect, onPrevious, on
           <h3>当前走法</h3>
         </div>
         <div className="move-controls">
-          <button type="button" onClick={onPrevious} disabled={currentMoveIndex < 0}>
-            上一步
-          </button>
-          <button type="button" onClick={onNext} disabled={currentMoveIndex >= moves.length - 1}>
-            下一步
+          <button type="button" onClick={onUndo} disabled={records.length === 0}>
+            撤销
           </button>
         </div>
       </div>
 
       <div className="move-items">
-        {moves.map((move, index) => (
-          <button
-            type="button"
-            key={move.id}
-            className={`move-item ${index === currentMoveIndex ? "active" : ""}`}
-            onClick={() => onMoveSelect(index)}
-          >
-            <span className="move-index">{move.index}</span>
-            <span className={`side-dot ${move.side}`} />
-            <span className="move-notation">{move.notation}</span>
-            <span className="move-score">{move.evaluation > 0 ? `+${move.evaluation}` : move.evaluation}</span>
-          </button>
-        ))}
+        {records.length === 0 ? (
+          <div className="empty-record">暂无棋步，选择棋子开始走棋。</div>
+        ) : (
+          records.map((record, index) => (
+            <div key={`${record.timestamp}-${index}`} className="move-item active">
+              <span className="move-index">{index + 1}</span>
+              <span className={`side-dot ${record.piece.color}`} />
+              <span className="move-notation">{pieceDisplayName(record.piece)}</span>
+              <span className="move-details">
+                {formatPosition(record.from)} → {formatPosition(record.to)}
+              </span>
+              <span className="capture-tag">{record.captured ? `吃 ${pieceDisplayName(record.captured)}` : "未吃子"}</span>
+            </div>
+          ))
+        )}
       </div>
     </section>
   );
