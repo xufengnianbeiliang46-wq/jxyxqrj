@@ -11,6 +11,8 @@ export interface EngineRuntimeStatus {
   path: string;
   version: string;
   running: boolean;
+  installRequired?: boolean;
+  message?: string;
 }
 
 export interface EngineRuntimeControls {

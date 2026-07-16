@@ -33,11 +33,15 @@ export interface AiEngineResourceManagerLike {
   getStatus(): EngineStatus;
 }
 
+export interface AiEngineInstallerLike {
+  getEngineStatus(): EngineStatus;
+}
+
 export function registerAiEngineIpc(
   ipcMain: IpcMainLike,
   manager: AiEngineManagerLike = new PikafishProcessManager(),
   getWebContents: () => WebContentsLike[] = () => [],
-  resourceManager?: AiEngineResourceManagerLike
+  resourceManager?: AiEngineResourceManagerLike | AiEngineInstallerLike
 ): void {
   ipcMain.handle(AI_ENGINE_START, async () => {
     await manager.startEngine();
@@ -59,11 +63,17 @@ export function registerAiEngineIpc(
   });
 
   ipcMain.handle(AI_ENGINE_QUERY_STATUS, () => {
-    return resourceManager?.getStatus() ?? {
+    const getStatus = "getEngineStatus" in (resourceManager ?? {})
+      ? () => (resourceManager as AiEngineInstallerLike).getEngineStatus()
+      : () => (resourceManager as AiEngineResourceManagerLike | undefined)?.getStatus();
+
+    return getStatus() ?? {
       installed: false,
       path: "",
       version: "unknown",
-      running: false
+      running: false,
+      installRequired: true,
+      message: "未安装AI引擎"
     };
   });
 

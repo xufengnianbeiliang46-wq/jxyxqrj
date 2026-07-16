@@ -24,6 +24,7 @@ export class EngineAnalysisAdapter {
     const lastMove = boardState.history.length > 0 ? boardState.history[boardState.history.length - 1] : null;
     const hasAiAnalysis = Boolean(aiAnalysis);
     const config = options.config ?? { depth: 0, threads: 0, hash: 0 };
+    const engineStatus = options.engineStatus ?? (hasAiAnalysis ? "completed" : "idle");
 
     return {
       currentPlayer: boardState.currentPlayer,
@@ -40,9 +41,9 @@ export class EngineAnalysisAdapter {
       nps: aiAnalysis?.nps ?? null,
       thinkingTime: aiAnalysis ? `${(aiAnalysis.thinkingTimeMs / 1000).toFixed(2)}s` : null,
       principalVariation: mapPrincipalVariations(aiAnalysis, boardState.fen),
-      statusText: hasAiAnalysis ? "Pikafish分析完成" : boardState.gameOver ? "棋局已结束，等待复盘分析" : "等待AI分析",
+      statusText: engineStatus === "calculating" ? "Pikafish实时思考中" : hasAiAnalysis ? "Pikafish分析完成" : boardState.gameOver ? "棋局已结束，等待复盘分析" : "等待AI分析",
       source: hasAiAnalysis ? "pikafish" : "pikafish-pending",
-      engineStatus: options.engineStatus ?? (hasAiAnalysis ? "completed" : "idle"),
+      engineStatus,
       configuredDepth: config.depth,
       engineThreads: config.threads,
       engineHash: config.hash,

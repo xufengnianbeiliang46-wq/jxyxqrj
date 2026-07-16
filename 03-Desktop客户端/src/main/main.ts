@@ -1,17 +1,19 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
 import { registerAiEngineIpc } from "./aiEngineIpc";
+import { EngineInstaller } from "./EngineInstaller";
 import { EngineManager } from "./EngineManager";
 import { PikafishProcessManager } from "./PikafishProcessManager";
 
 const pikafishManager = new PikafishProcessManager();
 const engineManager = new EngineManager({ processManager: pikafishManager });
+const engineInstaller = new EngineInstaller({ manager: engineManager });
 
 registerAiEngineIpc(
   ipcMain,
   pikafishManager,
   () => BrowserWindow.getAllWindows().map((window) => window.webContents),
-  engineManager
+  engineInstaller
 );
 
 function createWindow(): void {
@@ -38,7 +40,15 @@ function createWindow(): void {
   void window.loadFile(join(__dirname, "../renderer/index.html"));
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+
+  if (!engineInstaller.getEngineStatus().installed) {
+    return;
+  }
+
+  void pikafishManager.startEngine().catch(() => undefined);
+});
 
 app.on("before-quit", () => {
   pikafishManager.stopEngine();

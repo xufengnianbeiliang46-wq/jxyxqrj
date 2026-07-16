@@ -4,6 +4,7 @@ import { type EngineAnalysisResult, PikafishEngineAdapter } from "./ai/EngineAda
 import { createRendererUciTransport } from "./ai/ElectronUciTransport";
 import { EngineLogger } from "./ai/EngineLogger";
 import { defaultEngineRuntimeStatus, type EngineLogEntry, type EngineRuntimeStatus } from "./ai/EngineRuntime";
+import { applyUciLineToLiveAnalysis, createLiveAnalysisSession, type LiveAnalysisSession } from "./ai/LiveAnalysis";
 import { PikafishEngine } from "./ai/PikafishEngine";
 import { AIAnalysis } from "./components/AIAnalysis";
 import { AIEnginePanel } from "./components/AIEnginePanel";
@@ -20,6 +21,7 @@ import { GameRepository } from "./game/GameRepository";
 import { OpeningAnalyzer } from "./opening/OpeningAnalyzer";
 import { OpeningRepository } from "./opening/OpeningRepository";
 import { GameLibrary } from "./pages/GameLibrary";
+import { AITestPage } from "./pages/AITestPage";
 import { OpeningLibrary } from "./pages/OpeningLibrary";
 import { ReviewCenter } from "./pages/ReviewCenter";
 import { TrainingCenter } from "./pages/TrainingCenter";
@@ -29,6 +31,8 @@ import { TrainingGenerator } from "./training/TrainingGenerator";
 import { TrainingRepository } from "./training/TrainingRepository";
 import { calculateTrainingStatistics } from "./training/TrainingTask";
 import type { PageKey } from "./types";
+
+const testAnalysisFen = "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR r - - 0 1";
 
 export default function App() {
   const engine = useMemo(() => new XiangQiEngineAdapter(), []);
@@ -62,6 +66,8 @@ export default function App() {
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
   const activeAnalysisTaskId = useRef<string | null>(null);
+  const liveAnalysisSession = useRef<LiveAnalysisSession | null>(null);
+  const currentFenRef = useRef(boardState.fen);
 
   const lastMove = boardState.history.length > 0 ? boardState.history[boardState.history.length - 1] : null;
   const activeAiAnalysis = aiAnalysisResult?.fen === boardState.fen ? aiAnalysisResult : null;
@@ -93,6 +99,10 @@ export default function App() {
   }, [lastMove]);
 
   useEffect(() => {
+    currentFenRef.current = boardState.fen;
+  }, [boardState.fen]);
+
+  useEffect(() => {
     if (statusMessage === "就绪") return;
 
     const timer = window.setTimeout(() => setStatusMessage("就绪"), 2200);
@@ -113,6 +123,9 @@ export default function App() {
         .then((status) => {
           if (active) {
             setEngineRuntimeStatus(status);
+            if (!status.installed) {
+              setStatusMessage("未安装AI引擎");
+            }
           }
         })
         .catch((error) => {
@@ -142,6 +155,7 @@ export default function App() {
       engineLogger.write(entry);
       setEngineLogs((logs) => prependEngineLog(logs, entry));
       setEngineRuntimeStatus((status) => updateRuntimeStatusFromLog(status, entry));
+      updateLiveAnalysisFromLog(entry, liveAnalysisSession.current, setAiAnalysisResult);
     });
     const cleanupError = uciTransport.onError?.((message) => {
       const entry: EngineLogEntry = {
@@ -232,18 +246,20 @@ export default function App() {
     setStatusMessage(result.success ? "已撤销上一步" : result.error ?? "没有可撤销的棋步");
   }
 
-  async function startAnalysis(depthOverride?: number) {
+  async function startAnalysis(depthOverride?: number, fenOverride?: string) {
     if (activeAnalysisTaskId.current) {
       analysisQueue.cancelTask(activeAnalysisTaskId.current);
       activeAnalysisTaskId.current = null;
     }
 
+    const targetFen = fenOverride ?? boardState.fen;
+    liveAnalysisSession.current = createLiveAnalysisSession(targetFen);
     setEngineStatus("starting");
     setStatusMessage("Pikafish分析任务已加入队列");
     await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
 
     const task = analysisQueue.addTask({
-      fen: boardState.fen,
+      fen: targetFen,
       depth: depthOverride ?? engineConfig.depth,
       threads: engineConfig.threads,
       hash: engineConfig.hash,
@@ -276,6 +292,7 @@ export default function App() {
       if (activeAnalysisTaskId.current === task.id) {
         activeAnalysisTaskId.current = null;
       }
+      liveAnalysisSession.current = null;
     }
   }
 
@@ -302,6 +319,7 @@ export default function App() {
   async function handleStopAnalysis() {
     const cancelled = activeAnalysisTaskId.current ? analysisQueue.cancelTask(activeAnalysisTaskId.current) : false;
     activeAnalysisTaskId.current = null;
+    liveAnalysisSession.current = null;
 
     try {
       await aiEngineAdapter.stop();
@@ -322,6 +340,22 @@ export default function App() {
   async function handleRestartAnalysis() {
     await handleStopAnalysis();
     void startAnalysis();
+  }
+
+  function loadTestPosition(): string {
+    const state = engine.loadFEN(testAnalysisFen);
+    setBoardState(state);
+    setInitialFen(testAnalysisFen);
+    setSelectedPosition(null);
+    setLegalTargets([]);
+    setAiAnalysisResult(null);
+    return state.fen;
+  }
+
+  function handleRunTestPosition() {
+    const fen = loadTestPosition();
+    setActivePage("engine-test");
+    void startAnalysis(10, fen);
   }
 
   function handleSaveGame() {
@@ -583,6 +617,15 @@ export default function App() {
             onGenerateTasks={handleGenerateTrainingTasks}
             onCompleteTask={(task, isCorrect) => handleCompleteTrainingTask(task.id, isCorrect)}
           />
+        ) : activePage === "engine-test" ? (
+          <AITestPage
+            testFen={testAnalysisFen}
+            runtimeStatus={engineRuntimeStatus}
+            config={engineConfig}
+            analysis={analysisState}
+            onRunTestPosition={handleRunTestPosition}
+            onStopAnalysis={() => void handleStopAnalysis()}
+          />
         ) : activePage === "settings" ? (
           <AISettings
             settings={engineConfig}
@@ -663,6 +706,22 @@ function updateRuntimeStatusFromLog(status: EngineRuntimeStatus, entry: EngineLo
   return status;
 }
 
+function updateLiveAnalysisFromLog(
+  entry: EngineLogEntry,
+  session: LiveAnalysisSession | null,
+  setResult: (result: EngineAnalysisResult) => void
+): void {
+  if (!session || entry.direction !== "receive") {
+    return;
+  }
+
+  const result = applyUciLineToLiveAnalysis(session, entry.message);
+
+  if (result) {
+    setResult(result);
+  }
+}
+
 function PlaceholderPage({
   page,
   onFeedback
@@ -673,6 +732,7 @@ function PlaceholderPage({
   const cards: Record<PageKey, Array<[string, string]>> = {
     home: [],
     analysis: [],
+    "engine-test": [],
     review: [],
     library: [
       ["棋谱搜索", "按棋手、开局、赛事和标签筛选棋谱。"],
@@ -708,6 +768,7 @@ function getPageTitle(page: PageKey) {
   const titles: Record<PageKey, string> = {
     home: "核心分析工作台",
     analysis: "AI棋谱分析",
+    "engine-test": "AI测试",
     review: "AI复盘中心",
     library: "棋谱库",
     openings: "开局库",

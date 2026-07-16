@@ -12,7 +12,13 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
       <section className="panel score-panel waiting-panel">
         <span className="eyebrow">AI分析状态</span>
         <strong>{analysis.evaluation ?? analysis.statusText}</strong>
-        <p>{analysis.bestMove ? `最佳走法：${analysis.bestMove}` : "等待Pikafish返回评分、最佳走法和PV。未连接引擎时使用规则状态。"}</p>
+        <p>
+          {analysis.engineStatus === "calculating"
+            ? `实时思考中：${analysis.depth ? `Depth ${analysis.depth}` : "等待深度"}，${analysis.nodes ? `${formatLargeNumber(analysis.nodes)} nodes` : "等待节点"}`
+            : analysis.bestMove
+              ? `最佳走法：${analysis.bestMove}`
+              : "等待Pikafish返回评分、最佳走法和PV。未连接引擎时使用规则状态。"}
+        </p>
         {onStartReview ? (
           <button type="button" className="analysis-action-button" onClick={onStartReview} disabled={analysis.moveCount === 0}>
             开始复盘

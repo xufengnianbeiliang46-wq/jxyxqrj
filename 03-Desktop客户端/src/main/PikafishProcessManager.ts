@@ -24,6 +24,8 @@ export class PikafishProcessManager {
   private process: ChildProcessWithoutNullStreams | null = null;
   private stdoutBuffer = "";
   private stderrBuffer = "";
+  private manualStopRequested = false;
+  private restartTimer: NodeJS.Timeout | null = null;
   private readonly outputEmitter = new EventEmitter();
 
   constructor(
@@ -37,6 +39,8 @@ export class PikafishProcessManager {
       return;
     }
 
+    this.manualStopRequested = false;
+    this.clearRestartTimer();
     const enginePath = resolveEnginePath(this.config, { exists: this.fileExists });
 
     if (!this.fileExists(enginePath)) {
@@ -67,12 +71,18 @@ export class PikafishProcessManager {
       this.process = null;
       this.emitStatus("stopped");
 
+      const abnormalExit = Boolean(code && code !== 0) || Boolean(signal && signal !== "SIGTERM");
+
       if (code && code !== 0) {
         this.emitError(new Error(`Pikafish进程异常退出，退出码：${code}`));
       }
 
       if (signal && signal !== "SIGTERM") {
         this.emitError(new Error(`Pikafish进程被信号终止：${signal}`));
+      }
+
+      if (abnormalExit && !this.manualStopRequested) {
+        this.scheduleRestart();
       }
     });
 
@@ -96,6 +106,8 @@ export class PikafishProcessManager {
       return;
     }
 
+    this.manualStopRequested = true;
+    this.clearRestartTimer();
     const engineProcess = this.process;
     this.sendCommand("quit");
     this.process = null;
@@ -179,5 +191,28 @@ export class PikafishProcessManager {
       message,
       timestamp: new Date().toISOString()
     } satisfies EngineLogEntry);
+  }
+
+  private scheduleRestart(): void {
+    if (this.restartTimer) {
+      return;
+    }
+
+    this.emitLog("status", "restarting");
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      void this.startEngine().catch((error) => {
+        this.emitError(error instanceof Error ? error : new Error("Pikafish自动重启失败"));
+      });
+    }, 800);
+  }
+
+  private clearRestartTimer(): void {
+    if (!this.restartTimer) {
+      return;
+    }
+
+    clearTimeout(this.restartTimer);
+    this.restartTimer = null;
   }
 }

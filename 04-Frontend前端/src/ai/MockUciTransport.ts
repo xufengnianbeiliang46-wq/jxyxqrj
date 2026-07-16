@@ -67,7 +67,9 @@ export class MockUciTransport implements UciTransport, EngineRuntimeControls {
       installed: true,
       path: "mock://pikafish.exe",
       version: "Mock Pikafish 1.0",
-      running: this.running
+      running: this.running,
+      installRequired: false,
+      message: "Mock Pikafish已就绪"
     };
   }
 
