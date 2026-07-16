@@ -9,6 +9,9 @@ export interface AiEngineBridge {
   stop(): Promise<unknown>;
   sendCommand(command: string): Promise<unknown>;
   queryStatus?(): Promise<EngineRuntimeStatus>;
+  installEngine?(sourcePath?: string): Promise<EngineRuntimeStatus>;
+  updateEngine?(sourcePath?: string): Promise<EngineRuntimeStatus>;
+  verifyEngine?(): Promise<EngineRuntimeStatus>;
   onOutput(handler: (line: string) => void): () => void;
   onStatus?(handler: (status: "running" | "stopped") => void): () => void;
   onLog?(handler: (entry: EngineLogEntry) => void): () => void;
@@ -74,6 +77,30 @@ export class ElectronUciTransport implements UciTransport, EngineRuntimeControls
       version: "unknown",
       running: this.status === "running"
     };
+  }
+
+  async installEngine(sourcePath?: string): Promise<EngineRuntimeStatus> {
+    if (!this.bridge.installEngine) {
+      throw new Error("当前运行环境不支持安装AI引擎");
+    }
+
+    return this.bridge.installEngine(sourcePath);
+  }
+
+  async updateEngine(sourcePath?: string): Promise<EngineRuntimeStatus> {
+    if (!this.bridge.updateEngine) {
+      throw new Error("当前运行环境不支持更新AI引擎");
+    }
+
+    return this.bridge.updateEngine(sourcePath);
+  }
+
+  async verifyEngine(): Promise<EngineRuntimeStatus> {
+    if (!this.bridge.verifyEngine) {
+      throw new Error("当前运行环境不支持验证AI引擎");
+    }
+
+    return this.bridge.verifyEngine();
   }
 
   onLog(handler: (entry: EngineLogEntry) => void): () => void {

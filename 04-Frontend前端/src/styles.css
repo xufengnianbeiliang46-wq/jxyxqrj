@@ -729,28 +729,40 @@ button {
   gap: 14px;
 }
 
-.ai-test-toolbar {
+.engine-setup-page {
+  display: grid;
+  gap: 14px;
+}
+
+.ai-test-toolbar,
+.engine-setup-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
 }
 
-.ai-test-toolbar h2 {
+.ai-test-toolbar h2,
+.engine-setup-toolbar h2 {
   margin: 3px 0 0;
 }
 
-.ai-test-toolbar p {
+.ai-test-toolbar p,
+.engine-setup-toolbar p {
   margin: 8px 0 0;
   color: var(--muted);
 }
 
-.ai-test-actions {
+.ai-test-actions,
+.engine-setup-actions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-.ai-test-actions button {
+.ai-test-actions button,
+.engine-setup-actions button {
   min-height: 36px;
   padding: 0 14px;
   border: 1px solid rgba(216, 168, 79, 0.25);
@@ -761,18 +773,21 @@ button {
   font-weight: 700;
 }
 
-.ai-test-actions button:first-child {
+.ai-test-actions button:first-child,
+.engine-setup-actions button:first-child {
   color: #1f160c;
   background: linear-gradient(180deg, #e1b85f, #c79135);
   border-color: rgba(255, 229, 157, 0.5);
 }
 
-.ai-test-actions button:disabled {
+.ai-test-actions button:disabled,
+.engine-setup-actions button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
 
-.ai-test-grid {
+.ai-test-grid,
+.engine-setup-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 14px;

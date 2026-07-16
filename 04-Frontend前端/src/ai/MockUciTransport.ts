@@ -73,6 +73,42 @@ export class MockUciTransport implements UciTransport, EngineRuntimeControls {
     };
   }
 
+  async installEngine(): Promise<EngineRuntimeStatus> {
+    return {
+      installed: true,
+      path: "mock://pikafish.exe",
+      version: "Mock Pikafish 1.0",
+      running: this.running,
+      installRequired: false,
+      message: "Mock环境已模拟安装AI引擎"
+    };
+  }
+
+  async updateEngine(): Promise<EngineRuntimeStatus> {
+    return {
+      installed: true,
+      path: "mock://pikafish.exe",
+      version: "Mock Pikafish 1.0",
+      running: this.running,
+      installRequired: false,
+      message: "Mock环境已模拟更新AI引擎"
+    };
+  }
+
+  async verifyEngine(): Promise<EngineRuntimeStatus> {
+    return {
+      installed: true,
+      path: "mock://pikafish.exe",
+      version: "Mock Pikafish 1.0",
+      running: this.running,
+      installRequired: false,
+      ok: true,
+      uciOk: true,
+      readyOk: true,
+      message: "Mock Pikafish UCI通信验证通过"
+    };
+  }
+
   onLog(handler: (entry: EngineLogEntry) => void): () => void {
     this.logHandlers.add(handler);
     return () => this.logHandlers.delete(handler);

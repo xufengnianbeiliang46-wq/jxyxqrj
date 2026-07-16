@@ -22,6 +22,7 @@ import { OpeningAnalyzer } from "./opening/OpeningAnalyzer";
 import { OpeningRepository } from "./opening/OpeningRepository";
 import { GameLibrary } from "./pages/GameLibrary";
 import { AITestPage } from "./pages/AITestPage";
+import { EngineSetupPage } from "./pages/EngineSetupPage";
 import { OpeningLibrary } from "./pages/OpeningLibrary";
 import { ReviewCenter } from "./pages/ReviewCenter";
 import { TrainingCenter } from "./pages/TrainingCenter";
@@ -61,6 +62,7 @@ export default function App() {
     ...defaultEngineRuntimeStatus,
     path: engineConfig.path
   }));
+  const [engineVerificationStatus, setEngineVerificationStatus] = useState<EngineRuntimeStatus | null>(null);
   const [engineLogs, setEngineLogs] = useState<EngineLogEntry[]>(() => engineLogger.list().slice(0, 28));
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
@@ -358,6 +360,48 @@ export default function App() {
     void startAnalysis(10, fen);
   }
 
+  async function handleInstallEngine() {
+    try {
+      const status = await uciTransport.installEngine?.();
+      if (status) {
+        setEngineRuntimeStatus(status);
+        setStatusMessage(status.message ?? "AI引擎安装完成");
+      }
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "AI引擎安装失败");
+    }
+  }
+
+  async function handleUpdateEngine() {
+    try {
+      const status = await uciTransport.updateEngine?.();
+      if (status) {
+        setEngineRuntimeStatus(status);
+        setStatusMessage(status.message ?? "AI引擎更新完成");
+      }
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "AI引擎更新失败");
+    }
+  }
+
+  async function handleVerifyEngine() {
+    try {
+      const status = await uciTransport.verifyEngine?.();
+      if (status) {
+        setEngineVerificationStatus(status);
+        setEngineRuntimeStatus((current) => ({ ...current, ...status }));
+        setStatusMessage(status.message ?? "AI引擎验证完成");
+      }
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "AI引擎验证失败");
+    }
+  }
+
+  async function handleRefreshEngineStatus() {
+    await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
+    setStatusMessage("AI引擎状态已刷新");
+  }
+
   function handleSaveGame() {
     const game = createGameRecord({
       redPlayerName: "红方",
@@ -617,6 +661,15 @@ export default function App() {
             onGenerateTasks={handleGenerateTrainingTasks}
             onCompleteTask={(task, isCorrect) => handleCompleteTrainingTask(task.id, isCorrect)}
           />
+        ) : activePage === "engine-setup" ? (
+          <EngineSetupPage
+            runtimeStatus={engineRuntimeStatus}
+            verificationStatus={engineVerificationStatus}
+            onInstall={() => void handleInstallEngine()}
+            onUpdate={() => void handleUpdateEngine()}
+            onVerify={() => void handleVerifyEngine()}
+            onRefresh={() => void handleRefreshEngineStatus()}
+          />
         ) : activePage === "engine-test" ? (
           <AITestPage
             testFen={testAnalysisFen}
@@ -732,6 +785,7 @@ function PlaceholderPage({
   const cards: Record<PageKey, Array<[string, string]>> = {
     home: [],
     analysis: [],
+    "engine-setup": [],
     "engine-test": [],
     review: [],
     library: [
@@ -768,6 +822,7 @@ function getPageTitle(page: PageKey) {
   const titles: Record<PageKey, string> = {
     home: "核心分析工作台",
     analysis: "AI棋谱分析",
+    "engine-setup": "AI引擎安装",
     "engine-test": "AI测试",
     review: "AI复盘中心",
     library: "棋谱库",

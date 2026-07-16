@@ -2,12 +2,15 @@ import { contextBridge, ipcRenderer } from "electron";
 import {
   AI_ENGINE_COMMAND,
   AI_ENGINE_ERROR,
+  AI_ENGINE_INSTALL,
   AI_ENGINE_LOG,
   AI_ENGINE_OUTPUT,
   AI_ENGINE_QUERY_STATUS,
   AI_ENGINE_START,
   AI_ENGINE_STATUS,
-  AI_ENGINE_STOP
+  AI_ENGINE_STOP,
+  AI_ENGINE_UPDATE,
+  AI_ENGINE_VERIFY
 } from "./aiEngineIpc";
 import type { EngineStatus } from "./EngineManager";
 import type { EngineLogEntry } from "./PikafishProcessManager";
@@ -17,6 +20,9 @@ contextBridge.exposeInMainWorld("aiEngine", {
   stop: () => ipcRenderer.invoke(AI_ENGINE_STOP),
   sendCommand: (command: string) => ipcRenderer.invoke(AI_ENGINE_COMMAND, command),
   queryStatus: () => ipcRenderer.invoke(AI_ENGINE_QUERY_STATUS) as Promise<EngineStatus>,
+  installEngine: (sourcePath?: string) => ipcRenderer.invoke(AI_ENGINE_INSTALL, sourcePath) as Promise<EngineStatus>,
+  updateEngine: (sourcePath?: string) => ipcRenderer.invoke(AI_ENGINE_UPDATE, sourcePath) as Promise<EngineStatus>,
+  verifyEngine: () => ipcRenderer.invoke(AI_ENGINE_VERIFY) as Promise<EngineStatus>,
   onOutput: (handler: (line: string) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, line: string) => handler(line);
     ipcRenderer.on(AI_ENGINE_OUTPUT, listener);

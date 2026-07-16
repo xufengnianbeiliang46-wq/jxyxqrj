@@ -81,5 +81,6 @@ describe("EngineAnalysisAdapter", () => {
     );
 
     expect(analysis.principalVariation[0].moves).toEqual(["炮八平五"]);
+    expect(analysis.bestMove).toBe("炮八平五");
   });
 });

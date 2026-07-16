@@ -1,5 +1,5 @@
 import type { EngineAnalysisResult } from "../ai/EngineAdapter";
-import { pvToChinese } from "../ai/PvNotation";
+import { pvToChinese, uciMoveToChinese } from "../ai/PvNotation";
 import type { AnalysisState } from "./AnalysisState";
 import type { BoardState } from "./XiangQiEngineAdapter";
 
@@ -35,7 +35,7 @@ export class EngineAnalysisAdapter {
       isGameOver: boardState.gameOver,
       winner: boardState.winner,
       evaluation: aiAnalysis?.evaluation ?? null,
-      bestMove: aiAnalysis?.bestMove ?? null,
+      bestMove: aiAnalysis?.bestMove ? uciMoveToChinese(aiAnalysis.bestMove, boardState.fen) : null,
       depth: aiAnalysis?.depth ?? null,
       nodes: aiAnalysis?.nodes ?? null,
       nps: aiAnalysis?.nps ?? null,

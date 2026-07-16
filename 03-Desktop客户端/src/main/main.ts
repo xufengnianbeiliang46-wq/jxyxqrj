@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { join } from "node:path";
 import { registerAiEngineIpc } from "./aiEngineIpc";
 import { EngineInstaller } from "./EngineInstaller";
@@ -13,7 +13,8 @@ registerAiEngineIpc(
   ipcMain,
   pikafishManager,
   () => BrowserWindow.getAllWindows().map((window) => window.webContents),
-  engineInstaller
+  engineInstaller,
+  selectPikafishExecutable
 );
 
 function createWindow(): void {
@@ -59,3 +60,13 @@ app.on("window-all-closed", () => {
     app.quit();
   }
 });
+
+async function selectPikafishExecutable(): Promise<string | null> {
+  const result = await dialog.showOpenDialog({
+    title: "选择 pikafish.exe",
+    properties: ["openFile"],
+    filters: [{ name: "Pikafish Engine", extensions: ["exe"] }]
+  });
+
+  return result.canceled ? null : result.filePaths[0] ?? null;
+}

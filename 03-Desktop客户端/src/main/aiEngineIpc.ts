@@ -6,6 +6,9 @@ export const AI_ENGINE_START = "AI_ENGINE_START";
 export const AI_ENGINE_COMMAND = "AI_ENGINE_COMMAND";
 export const AI_ENGINE_STOP = "AI_ENGINE_STOP";
 export const AI_ENGINE_QUERY_STATUS = "AI_ENGINE_QUERY_STATUS";
+export const AI_ENGINE_INSTALL = "AI_ENGINE_INSTALL";
+export const AI_ENGINE_UPDATE = "AI_ENGINE_UPDATE";
+export const AI_ENGINE_VERIFY = "AI_ENGINE_VERIFY";
 export const AI_ENGINE_OUTPUT = "AI_ENGINE_OUTPUT";
 export const AI_ENGINE_STATUS = "AI_ENGINE_STATUS";
 export const AI_ENGINE_LOG = "AI_ENGINE_LOG";
@@ -35,13 +38,17 @@ export interface AiEngineResourceManagerLike {
 
 export interface AiEngineInstallerLike {
   getEngineStatus(): EngineStatus;
+  installEngine(sourcePath?: string): EngineStatus;
+  updateEngine(sourcePath?: string): EngineStatus;
+  verifyEngine?(): Promise<EngineStatus & { ok: boolean; uciOk?: boolean; readyOk?: boolean; message: string }>;
 }
 
 export function registerAiEngineIpc(
   ipcMain: IpcMainLike,
   manager: AiEngineManagerLike = new PikafishProcessManager(),
   getWebContents: () => WebContentsLike[] = () => [],
-  resourceManager?: AiEngineResourceManagerLike | AiEngineInstallerLike
+  resourceManager?: AiEngineResourceManagerLike | AiEngineInstallerLike,
+  selectEngineFile: () => Promise<string | null> = async () => null
 ): void {
   ipcMain.handle(AI_ENGINE_START, async () => {
     await manager.startEngine();
@@ -77,6 +84,38 @@ export function registerAiEngineIpc(
     };
   });
 
+  ipcMain.handle(AI_ENGINE_INSTALL, async (_event, sourcePath) => {
+    const installer = asInstaller(resourceManager);
+
+    if (!installer) {
+      throw new Error("AI engine installer is not configured");
+    }
+
+    const selectedPath = typeof sourcePath === "string" ? sourcePath : await selectEngineFile();
+    return installer.installEngine(selectedPath ?? undefined);
+  });
+
+  ipcMain.handle(AI_ENGINE_UPDATE, async (_event, sourcePath) => {
+    const installer = asInstaller(resourceManager);
+
+    if (!installer) {
+      throw new Error("AI engine installer is not configured");
+    }
+
+    const selectedPath = typeof sourcePath === "string" ? sourcePath : await selectEngineFile();
+    return installer.updateEngine(selectedPath ?? undefined);
+  });
+
+  ipcMain.handle(AI_ENGINE_VERIFY, async () => {
+    const installer = asInstaller(resourceManager);
+
+    if (!installer?.verifyEngine) {
+      throw new Error("AI engine verifier is not configured");
+    }
+
+    return installer.verifyEngine();
+  });
+
   manager.onOutput((line) => {
     getWebContents().forEach((webContents) => webContents.send(AI_ENGINE_OUTPUT, line));
   });
@@ -92,4 +131,8 @@ export function registerAiEngineIpc(
   manager.onError?.((message) => {
     getWebContents().forEach((webContents) => webContents.send(AI_ENGINE_ERROR, message));
   });
+}
+
+function asInstaller(resourceManager?: AiEngineResourceManagerLike | AiEngineInstallerLike): AiEngineInstallerLike | null {
+  return resourceManager && "installEngine" in resourceManager ? resourceManager : null;
 }

@@ -13,10 +13,16 @@ export interface EngineRuntimeStatus {
   running: boolean;
   installRequired?: boolean;
   message?: string;
+  ok?: boolean;
+  uciOk?: boolean;
+  readyOk?: boolean;
 }
 
 export interface EngineRuntimeControls {
   queryStatus?: () => Promise<EngineRuntimeStatus>;
+  installEngine?: (sourcePath?: string) => Promise<EngineRuntimeStatus>;
+  updateEngine?: (sourcePath?: string) => Promise<EngineRuntimeStatus>;
+  verifyEngine?: () => Promise<EngineRuntimeStatus>;
   onLog?: (handler: (entry: EngineLogEntry) => void) => () => void;
   onError?: (handler: (message: string) => void) => () => void;
 }
