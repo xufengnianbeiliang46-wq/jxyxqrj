@@ -202,13 +202,15 @@ export default function App() {
       setEngineLogs((logs) =>
         prependEngineLog(logs, entry)
       );
-      setEngineRuntimeStatus((status) => ({ ...status, running: false }));
+      setEngineRuntimeStatus((status) => ({ ...status, running: false, error: message }));
     });
 
     refreshStatus();
+    const startupRefreshTimers = [600, 1600, 3000].map((delay) => window.setTimeout(refreshStatus, delay));
 
     return () => {
       active = false;
+      startupRefreshTimers.forEach((timer) => window.clearTimeout(timer));
       cleanupLog?.();
       cleanupError?.();
     };
@@ -891,16 +893,22 @@ function prependEngineLog(logs: EngineLogEntry[], entry: EngineLogEntry): Engine
 
 function updateRuntimeStatusFromLog(status: EngineRuntimeStatus, entry: EngineLogEntry): EngineRuntimeStatus {
   if (entry.direction === "status") {
+    const running = entry.message === "running";
     return {
       ...status,
-      running: entry.message === "running"
+      installed: running ? true : status.installed,
+      running,
+      error: running ? undefined : status.error
     };
   }
 
   if (entry.direction === "receive" && entry.message.toLowerCase().startsWith("id name ")) {
     return {
       ...status,
-      version: entry.message.slice("id name ".length)
+      installed: true,
+      running: true,
+      version: entry.message.slice("id name ".length),
+      error: undefined
     };
   }
 
