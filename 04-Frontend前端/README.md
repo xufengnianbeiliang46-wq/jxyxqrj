@@ -1,42 +1,92 @@
 # 04-Frontend前端
 
-## 模块职责
+本模块负责 jxy象棋AI 的 React + TypeScript 前端核心界面。当前阶段使用模拟数据实现真实 UI 组件，不连接 AI 引擎、后端 API 或数据库。
 
-本模块负责 React + TypeScript 用户界面。首发服务于 Windows 桌面版，后续应尽量复用于 Web 版。
+## 技术栈
 
-## 负责内容
+- React
+- TypeScript
+- CSS
+- Vite
+- Vitest
 
-- 棋盘组件。
-- 棋子交互。
-- 走法列表。
-- AI 分析面板。
-- AI 教练面板。
-- 棋谱数据库页面。
-- 设置页面。
-- 前端状态管理。
+## 项目结构
 
-## 不负责内容
+```text
+04-Frontend前端/
+├── index.html
+├── package.json
+├── tsconfig.json
+├── tsconfig.app.json
+├── tsconfig.node.json
+├── vite.config.ts
+└── src/
+    ├── App.tsx
+    ├── main.tsx
+    ├── styles.css
+    ├── types.ts
+    ├── components/
+    │   ├── AIAnalysis.tsx
+    │   ├── ChessBoard.tsx
+    │   ├── MoveList.tsx
+    │   ├── Sidebar.tsx
+    │   └── StatusBar.tsx
+    ├── data/
+    │   └── mockData.ts
+    └── utils/
+        ├── boardModel.ts
+        └── boardModel.test.ts
+```
 
-- 不直接启动或控制 Pikafish。
-- 不直接访问数据库文件。
-- 不实现后端业务规则。
-- 不保存平台相关 Windows 配置。
+## 安装依赖
 
-## 接口方式
+```bash
+npm install
+```
 
-- 通过 REST API 请求棋谱、设置、数据库查询。
-- 通过 WebSocket 接收 AI 分析进度和实时评估。
+如果 PowerShell 禁止执行 `npm.ps1`，可使用：
 
-## 设计约束
+```bash
+npm.cmd install
+```
 
-- TypeScript 类型先行。
-- UI 组件与业务 API 分离。
-- 棋盘组件保持可复用。
-- 为 Web 和 Mobile 保留响应式设计基础。
+## 开发启动
 
-## 未来扩展
+```bash
+npm run dev
+```
 
-- Web 专业分析版。
-- 训练题页面。
-- 多引擎对比界面。
-- 云棋谱库界面。
+默认地址：
+
+```text
+http://127.0.0.1:5174
+```
+
+## 测试
+
+```bash
+npm run test
+```
+
+## 构建
+
+```bash
+npm run build
+```
+
+## 当前完成
+
+- 中国象棋棋盘组件。
+- 棋步列表组件。
+- AI 分析组件。
+- 左侧导航、中央棋盘、右侧分析、底部状态栏布局。
+- 模拟数据驱动的走法回放。
+- 棋盘模型工具函数测试。
+
+## 当前不包含
+
+- 真实 AI 计算。
+- Pikafish 通信。
+- 后端 API。
+- 数据库存取。
+- 完整棋规校验。

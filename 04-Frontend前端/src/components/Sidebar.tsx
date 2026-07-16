@@ -1,0 +1,41 @@
+import type { PageKey } from "../types";
+
+interface SidebarProps {
+  activePage: PageKey;
+  onPageChange: (page: PageKey) => void;
+}
+
+const navItems: Array<{ key: PageKey; label: string }> = [
+  { key: "home", label: "首页" },
+  { key: "analysis", label: "AI分析" },
+  { key: "library", label: "棋谱库" },
+  { key: "training", label: "训练模式" },
+  { key: "settings", label: "设置" }
+];
+
+export function Sidebar({ activePage, onPageChange }: SidebarProps) {
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-title">
+        <span className="brand-mark">将</span>
+        <div>
+          <strong>jxy象棋AI</strong>
+          <span>专业分析前端</span>
+        </div>
+      </div>
+
+      <nav>
+        {navItems.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`nav-item ${activePage === item.key ? "active" : ""}`}
+            onClick={() => onPageChange(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+    </aside>
+  );
+}
