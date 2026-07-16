@@ -1,0 +1,100 @@
+# Dependencies
+node_modules/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Frontend / Electron build outputs
+dist/
+build/
+out/
+.next/
+.vite/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# Electron packaging
+release/
+releases/
+*.asar
+*.blockmap
+*.dmg
+*.exe
+*.msi
+*.AppImage
+
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# IDE and editor files
+.idea/
+.vscode/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.temp
+tmp/
+temp/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Database local and temporary files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+database/local/
+database/tmp/
+
+# AI engine binaries, models, and large generated analysis files
+engines/bin/
+engines/models/
+models/
+*.nnue
+*.onnx
+*.pt
+*.pth
+*.bin
+*.engine
+analysis-cache/
+engine-cache/
+
+# Local runtime data
+data/local/
+storage/local/
+uploads/tmp/
