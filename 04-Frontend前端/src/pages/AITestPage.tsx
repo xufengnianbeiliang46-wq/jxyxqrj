@@ -44,6 +44,8 @@ export function AITestPage({ testFen, runtimeStatus, config, analysis, onRunTest
             <strong>{runtimeStatus.version}</strong>
             <span>Depth</span>
             <strong>{config.depth}</strong>
+            <span>思考时间</span>
+            <strong>{config.moveTimeMs} ms</strong>
             <span>线程</span>
             <strong>{config.threads}</strong>
             <span>Hash</span>

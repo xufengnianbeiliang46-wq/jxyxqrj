@@ -136,6 +136,7 @@ function createResult(fen: string, score: number): EngineAnalysisResult {
     depth: 18,
     nodes: 48000,
     nps: 160000,
+    hashfull: 30,
     thinkingTimeMs: 75,
     principalVariation: ["h2e2", "h9g7"],
     variations: [
@@ -149,6 +150,7 @@ function createResult(fen: string, score: number): EngineAnalysisResult {
         },
         nodes: 48000,
         nps: 160000,
+        hashfull: 30,
         moves: ["h2e2", "h9g7"]
       }
     ],

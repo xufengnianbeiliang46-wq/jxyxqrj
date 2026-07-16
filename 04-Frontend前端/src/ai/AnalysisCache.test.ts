@@ -8,6 +8,7 @@ describe("AnalysisCache", () => {
 
     expect(createAnalysisCacheKey(baseRequest)).toBe(createAnalysisCacheKey({ ...baseRequest }));
     expect(createAnalysisCacheKey(baseRequest)).not.toBe(createAnalysisCacheKey({ ...baseRequest, depth: 10 }));
+    expect(createAnalysisCacheKey(baseRequest)).not.toBe(createAnalysisCacheKey({ ...baseRequest, moveTimeMs: 1800 }));
     expect(createAnalysisCacheKey(baseRequest)).not.toBe(createAnalysisCacheKey({ ...baseRequest, fen: "fen-b" }));
     expect(createAnalysisCacheKey(baseRequest)).not.toBe(createAnalysisCacheKey({ ...baseRequest, multiPV: 1 }));
   });
@@ -27,7 +28,8 @@ describe("AnalysisCache", () => {
       evaluation: "+0.35",
       depth: 18,
       nodes: 3000,
-      nps: 120000
+      nps: 120000,
+      hashfull: 25
     });
 
     cache.clear();
@@ -53,6 +55,7 @@ function createResult(fen: string, score: number): EngineAnalysisResult {
     depth: 18,
     nodes: 3000,
     nps: 120000,
+    hashfull: 25,
     thinkingTimeMs: 42,
     principalVariation: ["h2e2", "h9g7"],
     variations: [
@@ -66,6 +69,7 @@ function createResult(fen: string, score: number): EngineAnalysisResult {
         },
         nodes: 3000,
         nps: 120000,
+        hashfull: 25,
         moves: ["h2e2", "h9g7"]
       }
     ],

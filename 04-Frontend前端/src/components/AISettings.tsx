@@ -1,4 +1,4 @@
-import { defaultEngineConfig, type EngineConfig } from "../ai/engine.config";
+import { applyEngineDifficultyPreset, defaultEngineConfig, engineDifficultyPresets, type EngineConfig } from "../ai/engine.config";
 
 const storageKey = "jxy.ai.settings.v1";
 
@@ -10,11 +10,23 @@ interface AISettingsProps {
 }
 
 export function AISettings({ settings, onChange }: AISettingsProps) {
-  function updateSetting(field: keyof Pick<AISettingsValue, "depth" | "threads" | "hash" | "multiPV">, value: number) {
+  function updateSetting(field: keyof Pick<AISettingsValue, "depth" | "moveTimeMs" | "threads" | "hash" | "multiPV">, value: number) {
     const nextSettings = normalizeAISettings({
       ...settings,
       [field]: value
     });
+    saveAISettings(nextSettings);
+    onChange(nextSettings);
+  }
+
+  function applyPreset(depth: number) {
+    const preset = engineDifficultyPresets.find((item) => item.depth === depth);
+
+    if (!preset) {
+      return;
+    }
+
+    const nextSettings = normalizeAISettings(applyEngineDifficultyPreset(settings, preset));
     saveAISettings(nextSettings);
     onChange(nextSettings);
   }
@@ -32,6 +44,20 @@ export function AISettings({ settings, onChange }: AISettingsProps) {
         </button>
       </div>
 
+      <div className="difficulty-presets settings-presets" aria-label="AI难度预设">
+        {engineDifficultyPresets.map((preset) => (
+          <button
+            type="button"
+            key={preset.key}
+            className={settings.depth === preset.depth ? "active" : ""}
+            onClick={() => applyPreset(preset.depth)}
+          >
+            {preset.label}
+            <small>D{preset.depth}</small>
+          </button>
+        ))}
+      </div>
+
       <div className="settings-grid">
         <SettingControl
           label="搜索深度"
@@ -40,6 +66,15 @@ export function AISettings({ settings, onChange }: AISettingsProps) {
           max={40}
           unit="Depth"
           onChange={(value) => updateSetting("depth", value)}
+        />
+        <SettingControl
+          label="思考时间"
+          value={settings.moveTimeMs}
+          min={300}
+          max={10000}
+          step={100}
+          unit="ms"
+          onChange={(value) => updateSetting("moveTimeMs", value)}
         />
         <SettingControl
           label="CPU线程"
@@ -143,6 +178,7 @@ export function defaultAISettings(): AISettingsValue {
   return {
     ...defaultEngineConfig,
     depth: 18,
+    moveTimeMs: 2500,
     threads: 4,
     hash: 512,
     multiPV: 3
@@ -153,6 +189,7 @@ export function normalizeAISettings(settings: AISettingsValue): AISettingsValue 
   return {
     ...settings,
     depth: clampInteger(settings.depth, 1, 40),
+    moveTimeMs: clampInteger(settings.moveTimeMs, 300, 10000),
     threads: clampInteger(settings.threads, 1, 32),
     hash: clampInteger(settings.hash, 64, 4096),
     multiPV: clampInteger(settings.multiPV, 1, 8)

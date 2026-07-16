@@ -6,7 +6,7 @@ describe("LiveAnalysis", () => {
     const session = createLiveAnalysisSession("fen-a");
     const infoResult = applyUciLineToLiveAnalysis(
       session,
-      "info depth 10 multipv 1 score cp 35 nodes 120000 nps 600000 pv h2e2 h9g7"
+      "info depth 10 multipv 1 score cp 35 nodes 120000 nps 600000 hashfull 45 pv h2e2 h9g7"
     );
     const bestMoveResult = applyUciLineToLiveAnalysis(session, "bestmove h2e2 ponder h9g7");
 
@@ -16,6 +16,7 @@ describe("LiveAnalysis", () => {
       depth: 10,
       nodes: 120000,
       nps: 600000,
+      hashfull: 45,
       bestMove: null
     });
     expect(bestMoveResult?.bestMove).toBe("h2e2");

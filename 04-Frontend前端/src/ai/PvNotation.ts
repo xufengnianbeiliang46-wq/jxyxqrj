@@ -47,7 +47,7 @@ export function pvToChinese(moves: string[], fen?: string): string[] {
   return moves.map((move) => uciMoveToChinese(move, fen));
 }
 
-function parseUciMove(move: string): { from: { x: number; y: number }; to: { x: number; y: number } } | null {
+export function parseUciMove(move: string): { from: { x: number; y: number }; to: { x: number; y: number } } | null {
   const match = /^([a-i])([0-9])([a-i])([0-9])/.exec(move.trim());
 
   if (!match) {

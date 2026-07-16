@@ -7,6 +7,8 @@ interface ChessBoardProps {
   board: BoardCell[][];
   currentPlayer: Piece["color"];
   legalMoves: Position[];
+  recommendedMove?: { from: Position; to: Position } | null;
+  isAiThinking?: boolean;
   selectedPosition: Position | null;
   lastMove: MoveRecord | null;
   showCoordinates?: boolean;
@@ -17,6 +19,8 @@ export function ChessBoard({
   board,
   currentPlayer,
   legalMoves,
+  recommendedMove,
+  isAiThinking = false,
   selectedPosition,
   lastMove,
   showCoordinates = true,
@@ -79,10 +83,18 @@ export function ChessBoard({
         {legalMoves.map((move) => (
           <span
             key={`${move.x}-${move.y}`}
-            className="move-hint"
+            className={`move-hint ${board[move.y]?.[move.x]?.piece ? "capture" : ""}`}
             style={{ "--x": move.x, "--y": move.y } as CSSProperties}
           />
         ))}
+
+        {recommendedMove ? (
+          <span
+            className={`ai-recommend-arrow ${isAiThinking ? "thinking" : ""}`}
+            style={createArrowStyle(recommendedMove.from, recommendedMove.to)}
+            aria-hidden="true"
+          />
+        ) : null}
 
         {pieces.map(({ piece, position }) => (
           <button
@@ -143,4 +155,22 @@ export function getPieceGridStyle(point: Position): CSSProperties {
 
 function isSamePosition(a: Position | null, b: Position): boolean {
   return Boolean(a && a.x === b.x && a.y === b.y);
+}
+
+function createArrowStyle(from: Position, to: Position): CSSProperties {
+  const fromX = gridX(from.x);
+  const fromY = gridY(from.y);
+  const toX = gridX(to.x);
+  const toY = gridY(to.y);
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  const length = Math.sqrt(dx * dx + dy * dy);
+  const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+  return {
+    "--from-x": `${fromX}%`,
+    "--from-y": `${fromY}%`,
+    "--arrow-length": `${length}%`,
+    "--arrow-angle": `${angle}deg`
+  } as CSSProperties;
 }

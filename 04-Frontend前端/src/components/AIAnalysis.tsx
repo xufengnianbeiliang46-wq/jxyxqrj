@@ -48,6 +48,14 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
 
       <div className="analysis-metrics">
         <section className="metric-card">
+          <span>引擎名称</span>
+          <strong>Pikafish</strong>
+        </section>
+        <section className="metric-card">
+          <span>NNUE状态</span>
+          <strong>{analysis.source === "pikafish" ? "已启用" : "等待引擎"}</strong>
+        </section>
+        <section className="metric-card">
           <span>AI评分</span>
           <strong>{analysis.evaluation ?? "等待AI"}</strong>
         </section>
@@ -66,6 +74,10 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
         <section className="metric-card">
           <span>NPS</span>
           <strong>{analysis.nps === null ? "等待AI" : `${formatLargeNumber(analysis.nps)}/s`}</strong>
+        </section>
+        <section className="metric-card">
+          <span>Hash使用</span>
+          <strong>{analysis.hashUsage ?? "等待AI"}</strong>
         </section>
         <section className="metric-card">
           <span>配置深度</span>

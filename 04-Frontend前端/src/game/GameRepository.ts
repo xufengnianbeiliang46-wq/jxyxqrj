@@ -31,7 +31,7 @@ export class GameRepository {
 
     try {
       const parsed = JSON.parse(raw) as GameRecord[];
-      return parsed.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return parsed.map(normalizeGameRecord).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     } catch {
       return [];
     }
@@ -44,6 +44,14 @@ export class GameRepository {
   private writeGames(games: GameRecord[]): void {
     this.storage.setItem(STORAGE_KEY, JSON.stringify(games));
   }
+}
+
+function normalizeGameRecord(game: GameRecord): GameRecord {
+  return {
+    ...game,
+    startedAt: game.startedAt ?? game.createdAt,
+    moveAnalyses: game.moveAnalyses ?? []
+  };
 }
 
 export class MemoryGameStorage implements GameStorage {

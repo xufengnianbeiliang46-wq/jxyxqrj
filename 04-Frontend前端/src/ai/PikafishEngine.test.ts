@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PikafishEngine,
+  buildGoCommand,
   buildGoDepthCommand,
   buildPositionCommand,
   parseBestMoveLine,
@@ -14,10 +15,11 @@ describe("PikafishEngine", () => {
 
     expect(buildPositionCommand(fen)).toBe(`position fen ${fen}`);
     expect(buildGoDepthCommand(16)).toBe("go depth 16");
+    expect(buildGoCommand(16, 1500)).toBe("go depth 16 movetime 1500");
   });
 
   it("parses bestmove and score information from UCI output", () => {
-    const info = parseUciInfoLine("info depth 25 multipv 2 score cp 35 nodes 123 nps 456 pv h2e2 h9g7");
+    const info = parseUciInfoLine("info depth 25 multipv 2 score cp 35 nodes 123 nps 456 hashfull 37 pv h2e2 h9g7");
 
     expect(parseBestMoveLine("bestmove h2e2 ponder h9g7")).toBe("h2e2");
     expect(info.depth).toBe(25);
@@ -29,6 +31,7 @@ describe("PikafishEngine", () => {
     });
     expect(info.nodes).toBe(123);
     expect(info.nps).toBe(456);
+    expect(info.hashfull).toBe(37);
     expect(info.principalVariation).toEqual(["h2e2", "h9g7"]);
   });
 
@@ -60,6 +63,7 @@ describe("PikafishEngine", () => {
     expect(analysis.score?.display).toBe("-0.24");
     expect(analysis.nodes).toBe(24000);
     expect(analysis.nps).toBe(120000);
+    expect(analysis.hashfull).toBe(42);
     expect(analysis.principalVariation).toEqual(["h2e2", "h9g7"]);
     expect(analysis.variations).toHaveLength(3);
   });
@@ -71,6 +75,7 @@ describe("PikafishEngine", () => {
 
     const analysis = await engine.analyzePosition(fen, {
       depth: 18,
+      moveTimeMs: 2500,
       threads: 4,
       hash: 512,
       multiPV: 3,
@@ -84,7 +89,7 @@ describe("PikafishEngine", () => {
       "setoption name Hash value 512",
       "setoption name MultiPV value 3",
       `position fen ${fen}`,
-      "go depth 18"
+      "go depth 18 movetime 2500"
     ]);
     expect(analysis.variations.map((line) => line.rank)).toEqual([1, 2, 3]);
     expect(analysis.variations[1].score?.display).toBe("+0.18");
@@ -116,9 +121,9 @@ class FakeUciTransport implements UciTransport {
     }
 
     if (command.startsWith("go depth")) {
-      this.emit("info depth 12 multipv 1 score cp -24 nodes 24000 nps 120000 pv h2e2 h9g7");
-      this.emit("info depth 12 multipv 2 score cp 18 nodes 23000 nps 115000 pv b0c2 b9c7");
-      this.emit("info depth 12 multipv 3 score mate 6 nodes 22000 nps 110000 pv h0g2 h9g7");
+      this.emit("info depth 12 multipv 1 score cp -24 nodes 24000 nps 120000 hashfull 42 pv h2e2 h9g7");
+      this.emit("info depth 12 multipv 2 score cp 18 nodes 23000 nps 115000 hashfull 40 pv b0c2 b9c7");
+      this.emit("info depth 12 multipv 3 score mate 6 nodes 22000 nps 110000 hashfull 39 pv h0g2 h9g7");
       this.emit("bestmove h2e2 ponder h9g7");
     }
   }

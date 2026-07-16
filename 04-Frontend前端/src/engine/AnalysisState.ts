@@ -28,6 +28,7 @@ export interface AnalysisState {
   depth: number | null;
   nodes: number | null;
   nps: number | null;
+  hashUsage: string | null;
   thinkingTime: string | null;
   principalVariation: PrincipalVariationLine[];
   statusText: string;

@@ -5,6 +5,7 @@ describe("AISettings", () => {
   it("loads default Pikafish settings", () => {
     expect(defaultAISettings()).toMatchObject({
       depth: 18,
+      moveTimeMs: 2500,
       threads: 4,
       hash: 512,
       multiPV: 3
@@ -18,6 +19,7 @@ describe("AISettings", () => {
       {
         ...defaultAISettings(),
         depth: 22,
+        moveTimeMs: 1800,
         threads: 8,
         hash: 1024,
         multiPV: 5
@@ -27,6 +29,7 @@ describe("AISettings", () => {
 
     expect(loadAISettings(storage)).toMatchObject({
       depth: 22,
+      moveTimeMs: 1800,
       threads: 8,
       hash: 1024,
       multiPV: 5
@@ -38,12 +41,14 @@ describe("AISettings", () => {
       normalizeAISettings({
         ...defaultAISettings(),
         depth: 100,
+        moveTimeMs: 50,
         threads: 0,
         hash: 7,
         multiPV: 99
       })
     ).toMatchObject({
       depth: 40,
+      moveTimeMs: 300,
       threads: 1,
       hash: 64,
       multiPV: 8

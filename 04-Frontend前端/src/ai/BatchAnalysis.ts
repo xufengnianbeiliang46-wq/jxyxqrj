@@ -8,6 +8,7 @@ export type BatchAnalysisStatus = "idle" | "running" | "paused" | "cancelled" | 
 
 export interface BatchAnalysisOptions {
   depth: number;
+  moveTimeMs?: number;
   threads?: number;
   hash?: number;
   multiPV?: number;
@@ -61,6 +62,7 @@ export class BatchAnalysis {
       const request: EngineAnalysisRequest = {
         fen: move.fenBefore ?? game.initialFen,
         depth: options.depth,
+        moveTimeMs: options.moveTimeMs,
         threads: options.threads,
         hash: options.hash,
         multiPV: options.multiPV,

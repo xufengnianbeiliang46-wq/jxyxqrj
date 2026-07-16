@@ -6,25 +6,30 @@ import { type EngineAnalysisResult, PikafishEngineAdapter } from "./ai/EngineAda
 import { createRendererUciTransport } from "./ai/ElectronUciTransport";
 import { EngineLogger } from "./ai/EngineLogger";
 import { defaultEngineRuntimeStatus, type EngineLogEntry, type EngineRuntimeStatus } from "./ai/EngineRuntime";
+import { engineDifficultyPresets } from "./ai/engine.config";
 import { applyUciLineToLiveAnalysis, createLiveAnalysisSession, type LiveAnalysisSession } from "./ai/LiveAnalysis";
 import { PikafishEngine } from "./ai/PikafishEngine";
+import { parseUciMove } from "./ai/PvNotation";
 import { AIAnalysis } from "./components/AIAnalysis";
 import { AIEnginePanel } from "./components/AIEnginePanel";
-import { AISettings, loadAISettings } from "./components/AISettings";
+import { AIPlayPanel, type AIPlayStatus } from "./components/AIPlayPanel";
+import { AISettings, loadAISettings, normalizeAISettings, saveAISettings } from "./components/AISettings";
 import { ChessBoard } from "./components/ChessBoard";
 import { MoveList } from "./components/MoveList";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { EngineAnalysisAdapter } from "./engine/EngineAnalysisAdapter";
-import { XiangQiEngineAdapter, formatPosition, pieceDisplayName, type BoardState, type Piece, type Position } from "./engine/XiangQiEngineAdapter";
-import { downloadGameExport } from "./game/GameExporter";
-import { createGameRecord, type GameRecord } from "./game/GameRecord";
+import { XiangQiEngineAdapter, formatPosition, pieceDisplayName, type BoardState, type Color, type MoveRecord, type Piece, type Position } from "./engine/XiangQiEngineAdapter";
+import { downloadGameExport, type GameExportFormat } from "./game/GameExporter";
+import { createGameMoveAnalysis, createGameRecord, type GameMoveAnalysis, type GameRecord } from "./game/GameRecord";
 import { GameRepository } from "./game/GameRepository";
+import { moveRecordToNotation } from "./game/MoveNotation";
 import { OpeningAnalyzer } from "./opening/OpeningAnalyzer";
 import { OpeningRepository } from "./opening/OpeningRepository";
 import { GameLibrary } from "./pages/GameLibrary";
 import { AITestPage } from "./pages/AITestPage";
 import { EngineSetupPage } from "./pages/EngineSetupPage";
+import { HistoryGamesPage } from "./pages/HistoryGamesPage";
 import { OpeningLibrary } from "./pages/OpeningLibrary";
 import { CareerTrainingCenter } from "./pages/CareerTrainingCenter";
 import { ReviewCenter } from "./pages/ReviewCenter";
@@ -68,6 +73,8 @@ export default function App() {
   const [activePage, setActivePage] = useState<PageKey>("home");
   const [boardState, setBoardState] = useState<BoardState>(() => engine.getBoardState());
   const [initialFen, setInitialFen] = useState(() => engine.getBoardState().fen);
+  const [gameStartedAt, setGameStartedAt] = useState(() => new Date().toISOString());
+  const [gameMoveAnalyses, setGameMoveAnalyses] = useState<GameMoveAnalysis[]>([]);
   const [savedGamesVersion, setSavedGamesVersion] = useState(0);
   const [savedOpeningsVersion, setSavedOpeningsVersion] = useState(0);
   const [savedTrainingVersion, setSavedTrainingVersion] = useState(0);
@@ -87,9 +94,15 @@ export default function App() {
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
+  const [aiPlayEnabled, setAiPlayEnabled] = useState(false);
+  const [aiPlayPaused, setAiPlayPaused] = useState(false);
+  const [aiPlayStatus, setAiPlayStatus] = useState<AIPlayStatus>("idle");
   const activeAnalysisTaskId = useRef<string | null>(null);
+  const aiPlayAbortController = useRef<AbortController | null>(null);
   const liveAnalysisSession = useRef<LiveAnalysisSession | null>(null);
   const currentFenRef = useRef(boardState.fen);
+  const playerSide: Color = "red";
+  const aiSide: Color = "black";
 
   const lastMove = boardState.history.length > 0 ? boardState.history[boardState.history.length - 1] : null;
   const activeAiAnalysis = aiAnalysisResult?.fen === boardState.fen ? aiAnalysisResult : null;
@@ -122,6 +135,13 @@ export default function App() {
   const currentMoveText = lastMove
     ? `${boardState.history.length}. ${pieceDisplayName(lastMove.piece)} ${formatPosition(lastMove.from)}→${formatPosition(lastMove.to)}`
     : "初始局面";
+  const aiRecommendedMove = useMemo(() => (activeAiAnalysis?.bestMove ? parseUciMove(activeAiAnalysis.bestMove) : null), [activeAiAnalysis?.bestMove]);
+  const boardThinkingText =
+    aiPlayStatus === "thinking"
+      ? `AI思考 ${activeAiAnalysis?.depth ? `Depth ${activeAiAnalysis.depth}` : `Depth ${engineConfig.depth}`} · ${
+          activeAiAnalysis?.evaluation ?? "计算中"
+        } · ${activeAiAnalysis?.principalVariation[0] ?? "等待PV"}`
+      : currentMoveText;
 
   const currentSummary = useMemo(() => {
     if (!lastMove) {
@@ -216,7 +236,244 @@ export default function App() {
     };
   }, [uciTransport]);
 
+  function finishMoveState(nextState: BoardState, fallbackMessage = "走法已执行") {
+    if (nextState.gameOver) {
+      setAiPlayStatus("idle");
+      setStatusMessage(`游戏结束，${colorText(nextState.winner)}获胜`);
+      return;
+    }
+
+    const baseMessage = nextState.inCheck[nextState.currentPlayer] ? `${colorText(nextState.currentPlayer)}被将军` : fallbackMessage;
+
+    if (aiPlayEnabled && nextState.currentPlayer === aiSide) {
+      if (aiPlayPaused) {
+        setAiPlayStatus("paused");
+        setStatusMessage(`${baseMessage}，AI已暂停`);
+        return;
+      }
+
+      setStatusMessage(`${baseMessage}，Pikafish正在思考`);
+      void startAiMove(nextState);
+      return;
+    }
+
+    setAiPlayStatus(aiPlayEnabled && aiPlayPaused ? "paused" : "idle");
+    setStatusMessage(baseMessage);
+  }
+
+  function cancelAiPlayThinking(nextStatus: AIPlayStatus = "idle") {
+    aiPlayAbortController.current?.abort();
+    aiPlayAbortController.current = null;
+    liveAnalysisSession.current = null;
+    setAiPlayStatus(nextStatus);
+  }
+
+  async function startAiMove(nextState: BoardState, forceEnabled = false, forceUnpaused = false) {
+    if (!(forceEnabled || aiPlayEnabled) || (!forceUnpaused && aiPlayPaused) || nextState.currentPlayer !== aiSide || nextState.gameOver) {
+      return;
+    }
+
+    if (activeAnalysisTaskId.current) {
+      analysisQueue.cancelTask(activeAnalysisTaskId.current);
+      activeAnalysisTaskId.current = null;
+    }
+
+    aiPlayAbortController.current?.abort();
+    const abortController = new AbortController();
+    aiPlayAbortController.current = abortController;
+    liveAnalysisSession.current = createLiveAnalysisSession(nextState.fen);
+    setAiPlayStatus("thinking");
+    setEngineStatus("starting");
+    setStatusMessage("Pikafish正在为黑方思考");
+
+    try {
+      await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
+
+      if (abortController.signal.aborted) {
+        return;
+      }
+
+      setEngineStatus("calculating");
+      const result = await aiEngineAdapter.analyze({
+        fen: nextState.fen,
+        depth: engineConfig.depth,
+        moveTimeMs: engineConfig.moveTimeMs,
+        threads: engineConfig.threads,
+        hash: engineConfig.hash,
+        multiPV: Math.max(1, engineConfig.multiPV),
+        signal: abortController.signal
+      });
+
+      if (abortController.signal.aborted) {
+        return;
+      }
+
+      setAiAnalysisResult(result);
+      const moveNumber = boardState.history.length;
+      const moveRecord = moveNumber > 0 ? boardState.history[moveNumber - 1] : null;
+      if (moveRecord) {
+        upsertMoveAnalysis(moveNumber, moveRecord, result);
+      }
+      setEngineStatus("completed");
+      await refreshEngineRuntimeStatus(uciTransport, setEngineRuntimeStatus);
+
+      if (currentFenRef.current !== nextState.fen) {
+        setAiPlayStatus("idle");
+        setStatusMessage("局面已变化，AI走法已取消");
+        return;
+      }
+
+      const aiMove = result.bestMove ? parseUciMove(result.bestMove) : null;
+
+      if (!aiMove) {
+        setAiPlayStatus("error");
+        setEngineStatus("error");
+        setStatusMessage("Pikafish未返回可执行走法");
+        return;
+      }
+
+      const moveResult = engine.makeMove(aiMove.from, aiMove.to);
+      setBoardState(moveResult.state);
+      setSelectedPosition(null);
+      setLegalTargets([]);
+
+      if (!moveResult.success) {
+        setAiPlayStatus("error");
+        setEngineStatus("error");
+        setStatusMessage(moveResult.error ?? "Pikafish走法无法执行");
+        return;
+      }
+
+      if (moveResult.record) {
+        upsertMoveAnalysis(moveResult.state.history.length, moveResult.record, result);
+      }
+
+      setAiPlayStatus("idle");
+      finishMoveState(moveResult.state, `Pikafish已走 ${result.bestMove}`);
+    } catch (error) {
+      if (abortController.signal.aborted) {
+        return;
+      }
+
+      setAiPlayStatus("error");
+      setEngineStatus("error");
+      setStatusMessage(error instanceof Error ? error.message : "Pikafish自动落子失败");
+    } finally {
+      if (aiPlayAbortController.current === abortController) {
+        aiPlayAbortController.current = null;
+      }
+      liveAnalysisSession.current = null;
+    }
+  }
+
+  function handleToggleAiPlay() {
+    const nextEnabled = !aiPlayEnabled;
+    setAiPlayEnabled(nextEnabled);
+    setAiPlayPaused(false);
+
+    if (!nextEnabled) {
+      cancelAiPlayThinking("idle");
+      setStatusMessage("AI对弈模式已关闭");
+      return;
+    }
+
+    setAiPlayStatus("idle");
+    setStatusMessage("AI对弈模式已开启：玩家执红，Pikafish执黑");
+
+    if (boardState.currentPlayer === aiSide && !boardState.gameOver) {
+      void startAiMove(boardState, true, true);
+    }
+  }
+
+  function handleNewGame() {
+    cancelAiPlayThinking("idle");
+    setAiPlayPaused(false);
+    const nextState = engine.loadFEN(testAnalysisFen);
+    setBoardState(nextState);
+    setInitialFen(testAnalysisFen);
+    setGameStartedAt(new Date().toISOString());
+    setGameMoveAnalyses([]);
+    setSelectedPosition(null);
+    setLegalTargets([]);
+    setAiAnalysisResult(null);
+    setEngineStatus("idle");
+    setStatusMessage(aiPlayEnabled ? "已开始新局，玩家执红先行" : "已开始新局");
+  }
+
+  function handleRestartGame() {
+    cancelAiPlayThinking(aiPlayEnabled && aiPlayPaused ? "paused" : "idle");
+    const nextState = engine.loadFEN(initialFen);
+    setBoardState(nextState);
+    setGameStartedAt(new Date().toISOString());
+    setGameMoveAnalyses([]);
+    setSelectedPosition(null);
+    setLegalTargets([]);
+    setAiAnalysisResult(null);
+    setEngineStatus("idle");
+    setStatusMessage("已重新开始当前棋局");
+
+    if (aiPlayEnabled && !aiPlayPaused && nextState.currentPlayer === aiSide && !nextState.gameOver) {
+      void startAiMove(nextState);
+    }
+  }
+
+  function handlePauseAi() {
+    setAiPlayPaused(true);
+    cancelAiPlayThinking("paused");
+    setStatusMessage("AI已暂停");
+  }
+
+  function handleStopAi() {
+    setAiPlayPaused(true);
+    cancelAiPlayThinking("paused");
+    setEngineStatus("idle");
+    setStatusMessage("已停止AI思考");
+  }
+
+  function handleResumeAi() {
+    setAiPlayPaused(false);
+    setAiPlayStatus("idle");
+    setStatusMessage("AI已继续");
+
+    if (aiPlayEnabled && boardState.currentPlayer === aiSide && !boardState.gameOver) {
+      void startAiMove(boardState, true, true);
+    }
+  }
+
+  function handleAiPlayConfigChange(nextConfig: typeof engineConfig) {
+    const normalizedSettings = saveAISettings(normalizeAISettings(nextConfig));
+    setEngineConfig(normalizedSettings);
+    setStatusMessage("AI对弈参数已保存");
+  }
+
+  function upsertMoveAnalysis(moveNumber: number, moveRecord: MoveRecord, analysis: EngineAnalysisResult) {
+    if (moveNumber <= 0) {
+      return;
+    }
+
+    const nextAnalysis = createGameMoveAnalysis({
+      moveNumber,
+      moveNotation: moveRecordToNotation(moveRecord),
+      fen: analysis.fen || moveRecord.fenBefore || boardState.fen,
+      analysis
+    });
+
+    setGameMoveAnalyses((current) => [
+      ...current.filter((item) => item.moveNumber !== moveNumber),
+      nextAnalysis
+    ].sort((left, right) => left.moveNumber - right.moveNumber));
+  }
+
+  function trimMoveAnalyses(moveCount: number) {
+    setGameMoveAnalyses((current) => current.filter((item) => item.moveNumber <= moveCount));
+  }
+
   function handlePointClick(position: Position, piece: Piece | null) {
+    if (aiPlayEnabled && boardState.currentPlayer === aiSide) {
+      setStatusMessage(aiPlayPaused ? "AI已暂停，点击继续AI后由Pikafish行棋" : "等待Pikafish思考");
+      return;
+    }
+
     if (selectedPosition && isLegalTarget(position, legalTargets)) {
       const result = engine.makeMove(selectedPosition, position);
       setBoardState(result.state);
@@ -228,32 +485,22 @@ export default function App() {
         return;
       }
 
-      if (result.state.gameOver) {
-        setStatusMessage(`游戏结束，${result.state.winner === "red" ? "红方" : "黑方"}获胜`);
-        return;
-      }
-
-      if (result.state.inCheck[result.state.currentPlayer]) {
-        setStatusMessage(`${result.state.currentPlayer === "red" ? "红方" : "黑方"}被将军`);
-        return;
-      }
-
-      setStatusMessage("走法已执行");
+      finishMoveState(result.state);
       return;
     }
 
     if (selectedPosition && (!piece || piece.color !== boardState.currentPlayer)) {
       const result = engine.makeMove(selectedPosition, position);
       setBoardState(result.state);
+      setSelectedPosition(null);
+      setLegalTargets([]);
 
       if (!result.success) {
         setStatusMessage("非法移动");
         return;
       }
 
-      setSelectedPosition(null);
-      setLegalTargets([]);
-      setStatusMessage("走法已执行");
+      finishMoveState(result.state);
       return;
     }
 
@@ -276,10 +523,18 @@ export default function App() {
   }
 
   function handleUndo() {
-    const result = engine.undoMove();
+    cancelAiPlayThinking(aiPlayEnabled && aiPlayPaused ? "paused" : "idle");
+    let result = engine.undoMove();
+
+    if (result.success && aiPlayEnabled && result.state.currentPlayer === aiSide) {
+      const secondUndo = engine.undoMove();
+      result = secondUndo.success ? secondUndo : result;
+    }
+
     setBoardState(result.state);
     setSelectedPosition(null);
     setLegalTargets([]);
+    trimMoveAnalyses(result.state.history.length);
     setStatusMessage(result.success ? "已撤销上一步" : result.error ?? "没有可撤销的棋步");
   }
 
@@ -298,6 +553,7 @@ export default function App() {
     const task = analysisQueue.addTask({
       fen: targetFen,
       depth: depthOverride ?? engineConfig.depth,
+      moveTimeMs: engineConfig.moveTimeMs,
       threads: engineConfig.threads,
       hash: engineConfig.hash,
       multiPV: engineConfig.multiPV
@@ -380,9 +636,12 @@ export default function App() {
   }
 
   function loadTestPosition(): string {
+    cancelAiPlayThinking("idle");
     const state = engine.loadFEN(testAnalysisFen);
     setBoardState(state);
     setInitialFen(testAnalysisFen);
+    setGameStartedAt(new Date().toISOString());
+    setGameMoveAnalyses([]);
     setSelectedPosition(null);
     setLegalTargets([]);
     setAiAnalysisResult(null);
@@ -452,9 +711,21 @@ export default function App() {
     const game = createGameRecord({
       redPlayerName: "红方",
       blackPlayerName: "黑方",
+      startedAt: gameStartedAt,
+      playerSide,
+      aiLevel: {
+        label: resolveDifficultyLabel(engineConfig.depth),
+        depth: engineConfig.depth,
+        moveTimeMs: engineConfig.moveTimeMs,
+        threads: engineConfig.threads,
+        hash: engineConfig.hash,
+        multiPV: engineConfig.multiPV
+      },
+      engineVersion: engineRuntimeStatus.version || "Pikafish",
       initialFen,
       currentFen: boardState.fen,
       moves: boardState.history,
+      moveAnalyses: gameMoveAnalyses,
       result: getGameResult(boardState),
       note: "前端本地棋谱"
     });
@@ -487,22 +758,32 @@ export default function App() {
     setStatusMessage(`已删除棋谱：${formatGameTitle(game)}`);
   }
 
-  function handleExportGame(game: GameRecord) {
+  function handleExportGame(game: GameRecord, format: GameExportFormat = "json") {
     try {
-      downloadGameExport(game);
-      setStatusMessage(`已导出棋谱：${formatGameTitle(game)}`);
+      downloadGameExport(game, format);
+      setStatusMessage(`已导出${format.toUpperCase()}棋谱：${formatGameTitle(game)}`);
     } catch (error) {
       setStatusMessage(error instanceof Error ? error.message : "棋谱导出失败");
     }
   }
 
+  function handleOpenHistoryReview(game: GameRecord) {
+    setActiveReviewGameId(game.id);
+    setActivePage("review");
+    setStatusMessage(`已进入复盘：${formatGameTitle(game)}`);
+  }
+
   function restoreGame(game: GameRecord): boolean {
     try {
+      cancelAiPlayThinking(aiPlayEnabled && aiPlayPaused ? "paused" : "idle");
       const restoredState = engine.replayMoves(game.initialFen, game.moves);
       setBoardState(restoredState);
       setInitialFen(game.initialFen);
+      setGameStartedAt(game.startedAt ?? game.createdAt);
+      setGameMoveAnalyses(game.moveAnalyses ?? []);
       setSelectedPosition(null);
       setLegalTargets([]);
+      setAiAnalysisResult(null);
       setStatusMessage(`已加载棋谱：${formatGameTitle(game)}`);
       return true;
     } catch (error) {
@@ -621,6 +902,7 @@ export default function App() {
         game,
         {
           depth: engineConfig.depth,
+          moveTimeMs: engineConfig.moveTimeMs,
           threads: engineConfig.threads,
           hash: engineConfig.hash,
           multiPV: engineConfig.multiPV
@@ -709,12 +991,14 @@ export default function App() {
                     <span className="eyebrow">当前棋局</span>
                     <h2>中炮对屏风马 · 模拟对局</h2>
                   </div>
-                  <span className="move-pill">{currentMoveText}</span>
+                  <span className={`move-pill ${aiPlayStatus === "thinking" ? "thinking" : ""}`}>{boardThinkingText}</span>
                 </div>
                 <ChessBoard
                   board={boardState.board}
                   currentPlayer={boardState.currentPlayer}
                   legalMoves={legalTargets}
+                  recommendedMove={aiRecommendedMove}
+                  isAiThinking={aiPlayStatus === "thinking"}
                   selectedPosition={selectedPosition}
                   lastMove={lastMove}
                   onPointClick={handlePointClick}
@@ -732,10 +1016,31 @@ export default function App() {
 
             <div className="right-column">
               <AIAnalysis analysis={analysisState} onStartReview={handleStartCurrentReview} />
+              <AIPlayPanel
+                enabled={aiPlayEnabled}
+                status={aiPlayStatus}
+                currentPlayer={boardState.currentPlayer}
+                playerSide={playerSide}
+                aiSide={aiSide}
+                config={engineConfig}
+                latestAnalysis={activeAiAnalysis}
+                onToggle={handleToggleAiPlay}
+                onNewGame={handleNewGame}
+                onRestartGame={handleRestartGame}
+                onSaveGame={handleSaveGame}
+                onLoadGame={handleLoadLatestGame}
+                onUndo={handleUndo}
+                onPause={handlePauseAi}
+                onResume={handleResumeAi}
+                onStopAi={handleStopAi}
+                canLoadGame={savedGames.length > 0}
+                onConfigChange={handleAiPlayConfigChange}
+              />
               <AIEnginePanel
                 runtimeStatus={engineRuntimeStatus}
                 analysisStatus={engineStatus}
                 config={engineConfig}
+                latestAnalysis={activeAiAnalysis ?? aiAnalysisResult}
                 logs={engineLogs}
                 onStart={() => void handleStartEngine()}
                 onStop={() => void handleStopAnalysis()}
@@ -752,6 +1057,14 @@ export default function App() {
           <GameLibrary
             games={savedGames}
             onLoadGame={handleLoadLibraryGame}
+            onDeleteGame={handleDeleteGame}
+            onExportGame={handleExportGame}
+          />
+        ) : activePage === "history" ? (
+          <HistoryGamesPage
+            games={savedGames}
+            onContinueGame={handleLoadLibraryGame}
+            onOpenReview={handleOpenHistoryReview}
             onDeleteGame={handleDeleteGame}
             onExportGame={handleExportGame}
           />
@@ -883,6 +1196,22 @@ function isLegalTarget(position: Position, legalTargets: Position[]): boolean {
   return legalTargets.some((target) => target.x === position.x && target.y === position.y);
 }
 
+function colorText(color: Color | null | undefined): string {
+  if (color === "red") {
+    return "红方";
+  }
+
+  if (color === "black") {
+    return "黑方";
+  }
+
+  return "双方";
+}
+
+function resolveDifficultyLabel(depth: number): string {
+  return engineDifficultyPresets.find((preset) => preset.depth === depth)?.label ?? `自定义D${depth}`;
+}
+
 async function refreshEngineRuntimeStatus(
   transport: ReturnType<typeof createRendererUciTransport>,
   setStatus: (status: EngineRuntimeStatus | ((status: EngineRuntimeStatus) => EngineRuntimeStatus)) => void
@@ -968,6 +1297,7 @@ function PlaceholderPage({
       ["导入导出", "预留 PGN/XQF/CBL 等格式入口。"],
       ["收藏分类", "管理常用棋谱和训练素材。"]
     ],
+    history: [],
     openings: [
       ["开局统计", "从已有棋谱提取前 10 步变化和出现次数。"],
       ["胜率分析", "按棋谱结果统计开局红方得分率。"],
@@ -1003,6 +1333,7 @@ function getPageTitle(page: PageKey) {
     review: "AI复盘中心",
     "review-report": "专业复盘报告",
     library: "棋谱库",
+    history: "历史棋局",
     openings: "开局库",
     training: "AI训练中心",
     "career-training": "职业训练中心",

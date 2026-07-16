@@ -6,6 +6,7 @@ export type PageKey =
   | "review"
   | "review-report"
   | "library"
+  | "history"
   | "openings"
   | "training"
   | "career-training"

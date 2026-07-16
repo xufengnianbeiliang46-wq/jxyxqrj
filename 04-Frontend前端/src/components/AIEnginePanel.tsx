@@ -1,4 +1,5 @@
 import type { EngineConfig } from "../ai/engine.config";
+import type { EngineAnalysisResult } from "../ai/EngineAdapter";
 import type { EngineLogEntry, EngineRuntimeStatus } from "../ai/EngineRuntime";
 import type { AnalysisState } from "../engine/AnalysisState";
 
@@ -6,6 +7,7 @@ interface AIEnginePanelProps {
   runtimeStatus: EngineRuntimeStatus;
   analysisStatus: AnalysisState["engineStatus"];
   config: EngineConfig;
+  latestAnalysis?: EngineAnalysisResult | null;
   logs: EngineLogEntry[];
   onStart: () => void;
   onStop: () => void;
@@ -17,6 +19,7 @@ export function AIEnginePanel({
   runtimeStatus,
   analysisStatus,
   config,
+  latestAnalysis,
   logs,
   onStart,
   onStop,
@@ -25,6 +28,7 @@ export function AIEnginePanel({
 }: AIEnginePanelProps) {
   const isBusy = analysisStatus === "starting" || analysisStatus === "calculating";
   const connected = runtimeStatus.running && (runtimeStatus.available ?? runtimeStatus.installed);
+  const nnueStatus = resolveNnueStatus(runtimeStatus, logs);
 
   return (
     <section className="panel engine-control-panel">
@@ -43,6 +47,8 @@ export function AIEnginePanel({
         <strong>{connected ? "已连接" : "未连接"}</strong>
         <span>版本</span>
         <strong>{runtimeStatus.version || "unknown"}</strong>
+        <span>NNUE状态</span>
+        <strong>{nnueStatus}</strong>
         <span>路径</span>
         <code title={runtimeStatus.path}>{runtimeStatus.path || config.path}</code>
         <span>线程</span>
@@ -50,9 +56,19 @@ export function AIEnginePanel({
         <span>Hash</span>
         <strong>{config.hash} MB</strong>
         <span>Depth</span>
-        <strong>{config.depth}</strong>
+        <strong>{latestAnalysis?.depth ? `D${latestAnalysis.depth}` : config.depth}</strong>
+        <span>Score</span>
+        <strong>{latestAnalysis?.evaluation ?? "等待AI"}</strong>
+        <span>NPS</span>
+        <strong>{latestAnalysis?.nps ? `${formatLargeNumber(latestAnalysis.nps)}/s` : "等待AI"}</strong>
+        <span>Hash使用</span>
+        <strong>{latestAnalysis?.hashfull ? formatHashUsage(latestAnalysis.hashfull) : "等待AI"}</strong>
+        <span>思考时间</span>
+        <strong>{config.moveTimeMs} ms</strong>
         <span>MultiPV</span>
         <strong>{config.multiPV}</strong>
+        <span>PV主变化</span>
+        <code title={latestAnalysis?.principalVariation.join(" ")}>{latestAnalysis?.principalVariation.join(" ") || "等待AI"}</code>
         <span>分析状态</span>
         <strong>{engineStatusText(analysisStatus)}</strong>
         <span>运行状态</span>
@@ -94,6 +110,28 @@ export function AIEnginePanel({
       </div>
     </section>
   );
+}
+
+function resolveNnueStatus(runtimeStatus: EngineRuntimeStatus, logs: EngineLogEntry[]): string {
+  const source = `${runtimeStatus.version} ${logs.map((log) => log.message).join(" ")}`.toLowerCase();
+
+  if (source.includes("nnue")) {
+    return "已加载";
+  }
+
+  if (runtimeStatus.running) {
+    return "待确认";
+  }
+
+  return runtimeStatus.installed ? "未运行" : "未安装";
+}
+
+function formatLargeNumber(value: number): string {
+  return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 }).format(value);
+}
+
+function formatHashUsage(hashfull: number): string {
+  return `${(hashfull / 10).toFixed(1)}%`;
 }
 
 function engineStatusText(status: AnalysisState["engineStatus"]): string {

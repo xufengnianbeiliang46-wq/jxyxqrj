@@ -59,6 +59,7 @@ describe("EngineAnalysisAdapter", () => {
         depth: 10,
         nodes: 120000,
         nps: 600000,
+        hashfull: 45,
         thinkingTimeMs: 10,
         principalVariation: ["h2e2"],
         variations: [
@@ -72,6 +73,7 @@ describe("EngineAnalysisAdapter", () => {
             },
             nodes: 120000,
             nps: 600000,
+            hashfull: 45,
             moves: ["h2e2"]
           }
         ],

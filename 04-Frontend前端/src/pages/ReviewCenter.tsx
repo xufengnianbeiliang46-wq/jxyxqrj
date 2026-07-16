@@ -5,6 +5,7 @@ import { ReviewScoreCurve, createEvaluationCurvePoints } from "../components/Rev
 import { ReviewTrainingPanel } from "../components/ReviewTrainingPanel";
 import { XiangQiEngineAdapter, type BoardState } from "../engine/XiangQiEngineAdapter";
 import type { GameRecord } from "../game/GameRecord";
+import { moveRecordToNotation } from "../game/MoveNotation";
 import {
   createReviewAnalysisSummary,
   isReviewIssue,
@@ -52,14 +53,15 @@ export function ReviewCenter({
   const activeSession = sessions.find((session) => session.game.id === activeGameId) ?? null;
   const activeGame = reviewGames.find((game) => game.id === activeGameId) ?? activeSession?.game ?? reviewGames[0] ?? null;
   const activeReviews = useMemo(() => filterReviewsByGame(reviews, activeGame?.id ?? null), [reviews, activeGame?.id]);
-  const selectedReview =
-    activeReviews.find((review) => review.moveNumber === selectedMoveNumber) ??
-    activeReviews.find((review) => isReviewIssue(review.severity)) ??
-    activeReviews[0] ??
-    null;
+  const defaultMoveNumber = activeReviews.find((review) => isReviewIssue(review.severity))?.moveNumber ?? activeReviews[0]?.moveNumber ?? 0;
+  const activeMoveNumber = selectedMoveNumber ?? defaultMoveNumber;
+  const selectedReview = activeReviews.find((review) => review.moveNumber === activeMoveNumber) ?? null;
+  const selectedMoveAnalysis = activeGame?.moveAnalyses?.find((analysis) => analysis.moveNumber === activeMoveNumber) ?? null;
+  const timelineSteps = useMemo(() => createTimelineSteps(activeGame, activeReviews), [activeGame, activeReviews]);
   const issueReviews = activeReviews.filter((review) => isReviewIssue(review.severity));
   const summary = activeSession?.analysisSummary ?? createReviewAnalysisSummary(activeReviews);
-  const previewBoardState = useMemo(() => createPreviewBoardState(selectedReview, activeGame), [activeGame, selectedReview]);
+  const previewBoardState = useMemo(() => createPreviewBoardState(activeGame, activeMoveNumber), [activeGame, activeMoveNumber]);
+  const totalMoves = activeGame?.moves.length ?? 0;
 
   useEffect(() => {
     if (!activeGameId && activeGame) {
@@ -157,7 +159,7 @@ export function ReviewCenter({
                 <span className="eyebrow">中盘复盘棋盘</span>
                 <h3>{activeGame ? `${activeGame.redPlayerName} 对 ${activeGame.blackPlayerName}` : "暂无棋局"}</h3>
               </div>
-              <span className="move-pill">{selectedReview ? `第 ${selectedReview.moveNumber} 步` : batchStatusLabel(batchStatus)}</span>
+              <span className="move-pill">{activeMoveNumber > 0 ? `第 ${activeMoveNumber} 步` : batchStatusLabel(batchStatus)}</span>
             </div>
 
             {batchProgress ? (
@@ -176,7 +178,7 @@ export function ReviewCenter({
                   currentPlayer={previewBoardState.currentPlayer}
                   legalMoves={[]}
                   selectedPosition={null}
-                  lastMove={selectedReview ? activeGame?.moves[selectedReview.moveNumber - 1] ?? null : null}
+                  lastMove={activeMoveNumber > 0 ? activeGame?.moves[activeMoveNumber - 1] ?? null : null}
                   showCoordinates={false}
                   onPointClick={() => undefined}
                 />
@@ -195,29 +197,59 @@ export function ReviewCenter({
               <strong>{summary.startEvaluation} → {summary.finalEvaluation}</strong>
             </div>
 
+            <div className="review-navigation">
+              <button type="button" onClick={() => setSelectedMoveNumber(Math.max(0, activeMoveNumber - 1))} disabled={activeMoveNumber <= 0}>
+                后退一步
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={totalMoves}
+                value={Math.min(activeMoveNumber, totalMoves)}
+                onChange={(event) => setSelectedMoveNumber(Number(event.target.value))}
+                disabled={totalMoves === 0}
+                aria-label="跳转任意回合"
+              />
+              <button type="button" onClick={() => setSelectedMoveNumber(Math.min(totalMoves, activeMoveNumber + 1))} disabled={activeMoveNumber >= totalMoves}>
+                前进一步
+              </button>
+              <select
+                value={Math.min(activeMoveNumber, totalMoves)}
+                onChange={(event) => setSelectedMoveNumber(Number(event.target.value))}
+                disabled={totalMoves === 0}
+              >
+                <option value={0}>初始局面</option>
+                {Array.from({ length: totalMoves }, (_, index) => (
+                  <option key={index + 1} value={index + 1}>
+                    第 {index + 1} 步
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="review-evaluation-chart" aria-label="AI评分曲线">
               <ReviewScoreCurve
                 reviews={activeReviews}
-                selectedMoveNumber={selectedReview?.moveNumber ?? null}
+                selectedMoveNumber={activeMoveNumber || null}
                 onSelectMove={setSelectedMoveNumber}
               />
             </div>
 
             <div className="review-timeline-strip">
-              {activeReviews.length === 0 ? (
+              {timelineSteps.length === 0 ? (
                 <div className="library-empty">选择棋谱并点击开始复盘，生成评价变化、错误标记和推荐走法。</div>
               ) : (
-                activeReviews.map((review) => (
+                timelineSteps.map((step) => (
                   <button
-                    key={review.id}
+                    key={step.moveNumber}
                     type="button"
-                    className={`review-step ${review.severity} ${selectedReview?.id === review.id ? "active" : ""}`}
-                    onClick={() => setSelectedMoveNumber(review.moveNumber)}
+                    className={`review-step ${step.review?.severity ?? "good"} ${activeMoveNumber === step.moveNumber ? "active" : ""}`}
+                    onClick={() => setSelectedMoveNumber(step.moveNumber)}
                   >
-                    <span>{review.moveNumber}</span>
-                    <strong>{review.userMove}</strong>
-                    <em>{reviewSeverityLabel(review.severity)}</em>
-                    <small>{formatEvaluationChange(review)}</small>
+                    <span>{step.moveNumber}</span>
+                    <strong>{step.notation}</strong>
+                    <em>{step.review ? reviewSeverityLabel(step.review.severity) : step.analysis?.evaluation ?? "待评价"}</em>
+                    <small>{step.review ? formatEvaluationChange(step.review) : step.analysis?.depth ? `Depth ${step.analysis.depth}` : "暂无AI评价"}</small>
                   </button>
                 ))
               )}
@@ -249,8 +281,24 @@ export function ReviewCenter({
                 </div>
                 <p>{selectedReview.explanation}</p>
               </>
+            ) : selectedMoveAnalysis ? (
+              <>
+                <span className="eyebrow">每步AI评价</span>
+                <h3>第 {selectedMoveAnalysis.moveNumber} 步：{selectedMoveAnalysis.moveNotation}</h3>
+                <div className="review-detail-facts">
+                  <span>AI评分</span>
+                  <strong>{selectedMoveAnalysis.evaluation ?? "暂无"}</strong>
+                  <span>最佳着</span>
+                  <strong>{selectedMoveAnalysis.bestMove ?? "暂无"}</strong>
+                  <span>Depth</span>
+                  <strong>{selectedMoveAnalysis.depth ?? "暂无"}</strong>
+                  <span>PV</span>
+                  <code title={selectedMoveAnalysis.principalVariation.join(" ")}>{selectedMoveAnalysis.principalVariation.join(" ") || "暂无"}</code>
+                </div>
+                <p>该步已保存真实AI分析数据，尚未生成复盘错误等级。</p>
+              </>
             ) : (
-              <p>暂无复盘记录。</p>
+              <p>该回合暂无AI复盘评价。点击开始复盘或在分析页保存AI分析后会显示评分、最佳着和PV。</p>
             )}
           </div>
 
@@ -376,16 +424,47 @@ export function batchStatusLabel(status: BatchAnalysisStatus): string {
   return labels[status];
 }
 
-function createPreviewBoardState(review: ReviewRecord | null, game: GameRecord | null): BoardState | null {
-  const fen = review?.fen ?? game?.currentFen ?? game?.initialFen;
+interface TimelineStep {
+  moveNumber: number;
+  notation: string;
+  review: ReviewRecord | null;
+  analysis: NonNullable<GameRecord["moveAnalyses"]>[number] | null;
+}
 
-  if (!fen) {
+function createTimelineSteps(game: GameRecord | null, reviews: ReviewRecord[]): TimelineStep[] {
+  if (!game) {
+    return [];
+  }
+
+  return game.moves.map((move, index) => {
+    const moveNumber = index + 1;
+    return {
+      moveNumber,
+      notation: moveRecordToNotation(move),
+      review: reviews.find((review) => review.moveNumber === moveNumber) ?? null,
+      analysis: game.moveAnalyses?.find((item) => item.moveNumber === moveNumber) ?? null
+    };
+  });
+}
+
+function createPreviewBoardState(game: GameRecord | null, moveNumber: number): BoardState | null {
+  if (!game) {
     return null;
   }
 
   try {
-    return new XiangQiEngineAdapter(fen).getBoardState();
+    const engine = new XiangQiEngineAdapter(game.initialFen);
+
+    if (moveNumber <= 0) {
+      return engine.getBoardState();
+    }
+
+    return engine.replayMoves(game.initialFen, game.moves.slice(0, moveNumber));
   } catch {
-    return null;
+    try {
+      return new XiangQiEngineAdapter(game.currentFen).getBoardState();
+    } catch {
+      return null;
+    }
   }
 }

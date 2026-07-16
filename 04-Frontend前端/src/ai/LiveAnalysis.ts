@@ -60,6 +60,7 @@ function buildAnalysisResult(session: LiveAnalysisSession): EngineAnalysisResult
     depth: primaryVariation?.depth ?? session.latestInfo.depth ?? null,
     nodes: primaryVariation?.nodes ?? session.latestInfo.nodes ?? null,
     nps: primaryVariation?.nps ?? session.latestInfo.nps ?? null,
+    hashfull: primaryVariation?.hashfull ?? session.latestInfo.hashfull ?? null,
     thinkingTimeMs: Math.max(0, Math.round(now() - session.startedAt)),
     principalVariation: primaryVariation?.moves ?? session.latestInfo.principalVariation ?? [],
     variations,
@@ -81,6 +82,7 @@ function recordVariation(session: LiveAnalysisSession, info: ParsedUciInfo): voi
     score: info.score ?? previous?.score ?? null,
     nodes: info.nodes ?? previous?.nodes ?? null,
     nps: info.nps ?? previous?.nps ?? null,
+    hashfull: info.hashfull ?? previous?.hashfull ?? null,
     moves: info.principalVariation
   });
 }

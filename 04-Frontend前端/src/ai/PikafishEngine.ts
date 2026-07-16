@@ -18,6 +18,7 @@ export interface PikafishAnalysis {
   score: UciScore | null;
   nodes: number | null;
   nps: number | null;
+  hashfull: number | null;
   principalVariation: string[];
   variations: UciPrincipalVariation[];
   thinkingTimeMs: number;
@@ -26,6 +27,7 @@ export interface PikafishAnalysis {
 
 export interface AnalyzePositionOptions {
   depth?: number;
+  moveTimeMs?: number;
   threads?: number;
   hash?: number;
   multiPV?: number;
@@ -39,6 +41,7 @@ export interface ParsedUciInfo {
   score?: UciScore;
   nodes?: number;
   nps?: number;
+  hashfull?: number;
   principalVariation?: string[];
 }
 
@@ -48,6 +51,7 @@ export interface UciPrincipalVariation {
   score: UciScore | null;
   nodes: number | null;
   nps: number | null;
+  hashfull: number | null;
   moves: string[];
 }
 
@@ -177,6 +181,7 @@ export class PikafishEngine {
           score: primaryVariation?.score ?? latestInfo.score ?? null,
           nodes: primaryVariation?.nodes ?? latestInfo.nodes ?? null,
           nps: primaryVariation?.nps ?? latestInfo.nps ?? null,
+          hashfull: primaryVariation?.hashfull ?? latestInfo.hashfull ?? null,
           principalVariation: primaryVariation?.moves ?? latestInfo.principalVariation ?? [],
           variations: sortedVariations,
           thinkingTimeMs: Math.max(0, Math.round(now() - startTime)),
@@ -185,7 +190,7 @@ export class PikafishEngine {
       });
 
       void this.sendCommand(buildPositionCommand(fen))
-        .then(() => this.sendCommand(buildGoDepthCommand(depth)))
+        .then(() => this.sendCommand(buildGoCommand(depth, options.moveTimeMs)))
         .catch((error) => {
           rejectAnalysis(error instanceof Error ? error : new Error("Pikafish分析失败"));
         });
@@ -242,6 +247,10 @@ export function buildGoDepthCommand(depth: number): string {
   return `go depth ${depth}`;
 }
 
+export function buildGoCommand(depth: number, moveTimeMs?: number): string {
+  return moveTimeMs ? `go depth ${depth} movetime ${moveTimeMs}` : buildGoDepthCommand(depth);
+}
+
 export function parseBestMoveLine(line: string): string | null {
   const match = /^bestmove\s+(\S+)/.exec(line.trim());
   return match?.[1] ?? null;
@@ -255,12 +264,14 @@ export function parseUciInfoLine(line: string): ParsedUciInfo {
   const scoreIndex = tokens.indexOf("score");
   const nodesIndex = tokens.indexOf("nodes");
   const npsIndex = tokens.indexOf("nps");
+  const hashfullIndex = tokens.indexOf("hashfull");
   const pvIndex = tokens.indexOf("pv");
 
   assignInteger(result, "depth", readInteger(tokens, depthIndex));
   assignInteger(result, "multiPV", readInteger(tokens, multiPVIndex));
   assignInteger(result, "nodes", readInteger(tokens, nodesIndex));
   assignInteger(result, "nps", readInteger(tokens, npsIndex));
+  assignInteger(result, "hashfull", readInteger(tokens, hashfullIndex));
 
   if (scoreIndex >= 0) {
     const scoreType = tokens[scoreIndex + 1];
@@ -312,7 +323,7 @@ function readInteger(tokens: string[], index: number): number | undefined {
 
 function assignInteger(
   result: ParsedUciInfo,
-  key: "depth" | "multiPV" | "nodes" | "nps",
+  key: "depth" | "multiPV" | "nodes" | "nps" | "hashfull",
   value: number | undefined
 ): void {
   if (value !== undefined) {
@@ -333,6 +344,7 @@ function recordVariation(variations: Map<number, UciPrincipalVariation>, info: P
     score: info.score ?? previous?.score ?? null,
     nodes: info.nodes ?? previous?.nodes ?? null,
     nps: info.nps ?? previous?.nps ?? null,
+    hashfull: info.hashfull ?? previous?.hashfull ?? null,
     moves: info.principalVariation
   });
 }

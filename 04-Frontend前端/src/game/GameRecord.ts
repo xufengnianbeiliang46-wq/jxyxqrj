@@ -1,15 +1,47 @@
-import type { MoveRecord } from "../engine/XiangQiEngineAdapter";
+import type { EngineAnalysisResult } from "../ai/EngineAdapter";
+import type { Color, MoveRecord } from "../engine/XiangQiEngineAdapter";
 
 export type GameResult = "ongoing" | "red-win" | "black-win" | "draw";
+
+export interface GameAILevel {
+  label: string;
+  depth: number;
+  moveTimeMs: number;
+  threads: number;
+  hash: number;
+  multiPV: number;
+}
+
+export interface GameMoveAnalysis {
+  moveNumber: number;
+  moveNotation: string;
+  fen: string;
+  evaluation: string | null;
+  scoreValue: number | null;
+  bestMove: string | null;
+  depth: number | null;
+  nodes: number | null;
+  nps: number | null;
+  hashfull: number | null;
+  thinkingTimeMs: number;
+  principalVariation: string[];
+  variations: EngineAnalysisResult["variations"];
+  createdAt: string;
+}
 
 export interface GameRecord {
   id: string;
   createdAt: string;
+  startedAt?: string;
   redPlayerName: string;
   blackPlayerName: string;
+  playerSide?: Color;
+  aiLevel?: GameAILevel;
+  engineVersion?: string;
   currentFen: string;
   initialFen: string;
   moves: MoveRecord[];
+  moveAnalyses?: GameMoveAnalysis[];
   result: GameResult;
   note: string;
 }
@@ -20,6 +52,11 @@ export interface CreateGameRecordInput {
   currentFen: string;
   initialFen: string;
   moves: MoveRecord[];
+  startedAt?: string;
+  playerSide?: Color;
+  aiLevel?: GameAILevel;
+  engineVersion?: string;
+  moveAnalyses?: GameMoveAnalysis[];
   result?: GameResult;
   note?: string;
 }
@@ -28,13 +65,42 @@ export function createGameRecord(input: CreateGameRecordInput): GameRecord {
   return {
     id: createGameId(),
     createdAt: new Date().toISOString(),
+    startedAt: input.startedAt ?? new Date().toISOString(),
     redPlayerName: input.redPlayerName,
     blackPlayerName: input.blackPlayerName,
+    playerSide: input.playerSide,
+    aiLevel: input.aiLevel,
+    engineVersion: input.engineVersion,
     currentFen: input.currentFen,
     initialFen: input.initialFen,
     moves: input.moves,
+    moveAnalyses: input.moveAnalyses ?? [],
     result: input.result ?? "ongoing",
     note: input.note ?? ""
+  };
+}
+
+export function createGameMoveAnalysis(input: {
+  moveNumber: number;
+  moveNotation: string;
+  fen: string;
+  analysis: EngineAnalysisResult;
+}): GameMoveAnalysis {
+  return {
+    moveNumber: input.moveNumber,
+    moveNotation: input.moveNotation,
+    fen: input.fen,
+    evaluation: input.analysis.evaluation,
+    scoreValue: input.analysis.score?.type === "cp" ? input.analysis.score.value : null,
+    bestMove: input.analysis.bestMove,
+    depth: input.analysis.depth,
+    nodes: input.analysis.nodes,
+    nps: input.analysis.nps,
+    hashfull: input.analysis.hashfull,
+    thinkingTimeMs: input.analysis.thinkingTimeMs,
+    principalVariation: input.analysis.principalVariation,
+    variations: input.analysis.variations,
+    createdAt: new Date().toISOString()
   };
 }
 

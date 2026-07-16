@@ -7,6 +7,7 @@ interface EngineAnalysisOptions {
   engineStatus?: AnalysisState["engineStatus"];
   config?: {
     depth: number;
+    moveTimeMs?: number;
     threads: number;
     hash: number;
     multiPV?: number;
@@ -39,6 +40,7 @@ export class EngineAnalysisAdapter {
       depth: aiAnalysis?.depth ?? null,
       nodes: aiAnalysis?.nodes ?? null,
       nps: aiAnalysis?.nps ?? null,
+      hashUsage: aiAnalysis?.hashfull ? formatHashUsage(aiAnalysis.hashfull) : null,
       thinkingTime: aiAnalysis ? `${(aiAnalysis.thinkingTimeMs / 1000).toFixed(2)}s` : null,
       principalVariation: mapPrincipalVariations(aiAnalysis, boardState.fen),
       statusText: engineStatus === "calculating" ? "Pikafish实时思考中" : hasAiAnalysis ? "Pikafish分析完成" : boardState.gameOver ? "棋局已结束，等待复盘分析" : "等待AI分析",
@@ -82,6 +84,10 @@ function mapPrincipalVariations(aiAnalysis: EngineAnalysisResult | null | undefi
         }
       ]
     : [];
+}
+
+function formatHashUsage(hashfull: number): string {
+  return `${(hashfull / 10).toFixed(1)}%`;
 }
 
 function countPieces(boardState: BoardState) {

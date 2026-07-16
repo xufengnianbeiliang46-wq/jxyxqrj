@@ -3,6 +3,7 @@ import { PikafishEngine, type PikafishAnalysis, type UciPrincipalVariation, type
 export interface EngineAnalysisRequest {
   fen: string;
   depth?: number;
+  moveTimeMs?: number;
   threads?: number;
   hash?: number;
   multiPV?: number;
@@ -17,6 +18,7 @@ export interface EngineAnalysisResult {
   depth: number | null;
   nodes: number | null;
   nps: number | null;
+  hashfull: number | null;
   thinkingTimeMs: number;
   principalVariation: string[];
   variations: UciPrincipalVariation[];
@@ -38,6 +40,7 @@ export class PikafishEngineAdapter implements EngineAdapter {
   async analyze(request: EngineAnalysisRequest): Promise<EngineAnalysisResult> {
     const analysis = await this.engine.analyzePosition(request.fen, {
       depth: request.depth,
+      moveTimeMs: request.moveTimeMs,
       threads: request.threads,
       hash: request.hash,
       multiPV: request.multiPV,
@@ -88,6 +91,7 @@ export function mapPikafishAnalysis(analysis: PikafishAnalysis): EngineAnalysisR
     depth: analysis.depth,
     nodes: analysis.nodes,
     nps: analysis.nps,
+    hashfull: analysis.hashfull,
     thinkingTimeMs: analysis.thinkingTimeMs,
     principalVariation: analysis.principalVariation,
     variations: analysis.variations,

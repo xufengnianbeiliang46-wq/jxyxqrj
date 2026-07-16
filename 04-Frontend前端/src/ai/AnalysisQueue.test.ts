@@ -65,6 +65,7 @@ class FakeEngineAdapter implements EngineAdapter {
       depth: request.depth ?? null,
       nodes: 1000,
       nps: 5000,
+      hashfull: 25,
       thinkingTimeMs: 20,
       principalVariation: [`best-${request.fen}`],
       variations: [
@@ -78,6 +79,7 @@ class FakeEngineAdapter implements EngineAdapter {
           },
           nodes: 1000,
           nps: 5000,
+          hashfull: 25,
           moves: [`best-${request.fen}`]
         }
       ],
@@ -127,6 +129,7 @@ class SlowEngineAdapter implements EngineAdapter {
       depth: request.depth ?? null,
       nodes: 1000,
       nps: 5000,
+      hashfull: 25,
       thinkingTimeMs: 20,
       principalVariation: ["h2e2"],
       variations: [],

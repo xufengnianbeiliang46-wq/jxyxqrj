@@ -13,6 +13,7 @@ const navItems: Array<{ key: PageKey; label: string }> = [
   { key: "review", label: "AI复盘" },
   { key: "review-report", label: "复盘报告" },
   { key: "library", label: "棋谱库" },
+  { key: "history", label: "历史棋局" },
   { key: "openings", label: "开局库" },
   { key: "training", label: "训练中心" },
   { key: "career-training", label: "职业训练" },

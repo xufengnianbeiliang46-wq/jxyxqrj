@@ -11,6 +11,7 @@ export interface CachedAnalysisValue {
   depth: number | null;
   nodes: number | null;
   nps: number | null;
+  hashfull: number | null;
   thinkingTimeMs: number;
   score: EngineAnalysisResult["score"];
   rawLines: string[];
@@ -77,11 +78,12 @@ export class AnalysisCache {
   }
 }
 
-export function createAnalysisCacheKey(request: Pick<EngineAnalysisRequest, "fen" | "depth" | "threads" | "hash" | "multiPV">): string {
+export function createAnalysisCacheKey(request: Pick<EngineAnalysisRequest, "fen" | "depth" | "moveTimeMs" | "threads" | "hash" | "multiPV">): string {
   return stableHash(
     JSON.stringify({
       fen: request.fen,
       depth: request.depth ?? 0,
+      moveTimeMs: request.moveTimeMs ?? 0,
       threads: request.threads ?? 0,
       hash: request.hash ?? 0,
       multiPV: request.multiPV ?? 0
@@ -98,6 +100,7 @@ function toCachedValue(result: EngineAnalysisResult): CachedAnalysisValue {
     depth: result.depth,
     nodes: result.nodes,
     nps: result.nps,
+    hashfull: result.hashfull,
     thinkingTimeMs: result.thinkingTimeMs,
     score: result.score,
     rawLines: result.rawLines,
