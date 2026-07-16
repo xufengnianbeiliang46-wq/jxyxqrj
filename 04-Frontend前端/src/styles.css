@@ -1979,6 +1979,8 @@ button {
 }
 
 .career-training-header,
+.career-profile-panel,
+.training-plan-panel,
 .mistake-library-panel,
 .career-training-workbench,
 .coach-report-panel {
@@ -1994,6 +1996,10 @@ button {
 
 .career-training-header h2,
 .career-training-header p,
+.career-profile-panel h3,
+.career-profile-panel p,
+.training-plan-panel h3,
+.training-plan-panel p,
 .mistake-library-panel h3,
 .coach-report-panel h3,
 .career-training-workbench h3 {
@@ -2001,6 +2007,8 @@ button {
 }
 
 .career-training-header p,
+.career-profile-panel p,
+.training-plan-panel p,
 .mistake-library-panel p,
 .career-training-hint,
 .coach-report-panel p {
@@ -2037,6 +2045,84 @@ button {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
+}
+
+.career-profile-panel {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 220px;
+  gap: 14px;
+  align-items: center;
+}
+
+.career-rating-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.career-growth-curve {
+  min-height: 96px;
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(88, 184, 137, 0.2);
+  border-radius: 7px;
+  background: rgba(88, 184, 137, 0.06);
+}
+
+.career-growth-curve span {
+  width: 28px;
+  min-height: 8px;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(180deg, #e1b85f, #58b889);
+}
+
+.training-plan-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.plan-toggle {
+  display: flex;
+  gap: 8px;
+}
+
+.plan-toggle button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(216, 168, 79, 0.25);
+  border-radius: 7px;
+  color: var(--text);
+  background: rgba(216, 168, 79, 0.12);
+  cursor: pointer;
+}
+
+.plan-toggle button.active {
+  color: #1f160c;
+  background: linear-gradient(180deg, #e1b85f, #c79135);
+}
+
+.training-plan-days {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.training-plan-days article {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid rgba(216, 168, 79, 0.18);
+  border-radius: 7px;
+  background: rgba(216, 168, 79, 0.07);
+}
+
+.training-plan-days span,
+.training-plan-days small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .career-training-layout {

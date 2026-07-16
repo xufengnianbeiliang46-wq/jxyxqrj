@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CoachReport } from "../training/CoachReport";
+import type { ErrorTrendAnalysis } from "../training/ErrorTrendAnalyzer";
 import type { MistakeRecord } from "../training/MistakeLibrary";
 import { mistakeTypeLabel } from "../training/MistakeLibrary";
+import type { PlayerProfile } from "../training/PlayerProfile";
+import type { PlayerRating } from "../training/RatingSystem";
+import type { TrainingPlan } from "../training/TrainingPlanGenerator";
 import type { TrainingProgressSummary } from "../training/TrainingProgress";
 import type { TrainingTask } from "../training/TrainingTask";
 import { validateTrainingMove } from "../training/TrainingGenerator";
@@ -12,6 +16,11 @@ interface CareerTrainingCenterProps {
   mistakes: MistakeRecord[];
   progress: TrainingProgressSummary;
   coachReport: CoachReport;
+  playerProfile: PlayerProfile;
+  playerRating: PlayerRating;
+  errorTrend: ErrorTrendAnalysis;
+  sevenDayPlan: TrainingPlan;
+  thirtyDayPlan: TrainingPlan;
   reviewCount: number;
   onGenerateMistakeTraining: () => void;
   onSubmitTraining: (task: TrainingTask, isCorrect: boolean) => void;
@@ -22,15 +31,22 @@ export function CareerTrainingCenter({
   mistakes,
   progress,
   coachReport,
+  playerProfile,
+  playerRating,
+  errorTrend,
+  sevenDayPlan,
+  thirtyDayPlan,
   reviewCount,
   onGenerateMistakeTraining,
   onSubmitTraining
 }: CareerTrainingCenterProps) {
   const mistakeTasks = useMemo(() => filterCareerTrainingTasks(tasks), [tasks]);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(mistakeTasks[0]?.id ?? null);
+  const [planRange, setPlanRange] = useState<7 | 30>(7);
   const [userMove, setUserMove] = useState("");
   const [submittedResult, setSubmittedResult] = useState<TrainingSubmissionResult | null>(null);
   const selectedTask = mistakeTasks.find((task) => task.id === selectedTaskId) ?? mistakeTasks[0] ?? null;
+  const activePlan = planRange === 7 ? sevenDayPlan : thirtyDayPlan;
 
   useEffect(() => {
     if (!selectedTaskId && mistakeTasks[0]) {
@@ -69,11 +85,54 @@ export function CareerTrainingCenter({
       </div>
 
       <div className="career-training-metrics">
-        <Metric label="复盘错误" value={`${mistakes.reduce((sum, mistake) => sum + mistake.count, 0)}`} />
-        <Metric label="专项题" value={`${mistakeTasks.length}`} />
-        <Metric label="训练次数" value={`${progress.trainingCount}`} />
-        <Metric label="正确率" value={formatAccuracy(progress.accuracy)} />
-        <Metric label="错误下降" value={formatAccuracy(progress.mistakeDownTrend)} />
+        <Metric label="总棋局" value={`${playerProfile.totalGames}`} />
+        <Metric label="训练次数" value={`${playerProfile.trainingCount}`} />
+        <Metric label="正确率" value={formatAccuracy(playerProfile.accuracy)} />
+        <Metric label="错误趋势" value={formatAccuracy(playerProfile.errorTrend)} />
+        <Metric label="AI评分" value={`${playerProfile.aiRating}`} />
+      </div>
+
+      <div className="career-profile-panel panel">
+        <div>
+          <span className="eyebrow">Player Profile</span>
+          <h3>{playerProfile.ratingLabel}</h3>
+          <p>最近复盘：{playerProfile.latestReviewAt ? playerProfile.latestReviewAt.slice(0, 10) : "暂无"}</p>
+        </div>
+        <div className="career-rating-grid">
+          <Metric label="开局评分" value={`${playerRating.opening}`} />
+          <Metric label="中局评分" value={`${playerRating.middlegame}`} />
+          <Metric label="残局评分" value={`${playerRating.endgame}`} />
+          <Metric label="综合评分" value={`${playerRating.overall}`} />
+        </div>
+        <div className="career-growth-curve" aria-label="成长曲线">
+          {errorTrend.points.map((point) => (
+            <span key={point.label} style={{ height: `${Math.max(8, point.total * 12)}px` }} title={`${point.label}: ${point.total}`} />
+          ))}
+        </div>
+        <p>{errorTrend.summary}</p>
+      </div>
+
+      <div className="training-plan-panel panel">
+        <div className="panel-header">
+          <div>
+            <span className="eyebrow">Training Plan</span>
+            <h3>{activePlan.title}</h3>
+          </div>
+          <div className="plan-toggle">
+            <button type="button" className={planRange === 7 ? "active" : ""} onClick={() => setPlanRange(7)}>7天</button>
+            <button type="button" className={planRange === 30 ? "active" : ""} onClick={() => setPlanRange(30)}>30天</button>
+          </div>
+        </div>
+        <p>{activePlan.summary}</p>
+        <div className="training-plan-days">
+          {activePlan.days.slice(0, planRange === 7 ? 7 : 10).map((day) => (
+            <article key={day.day}>
+              <strong>Day {day.day} · {day.focus}</strong>
+              <span>目标正确率 {formatAccuracy(day.targetAccuracy)}</span>
+              <small>{day.tasks.join(" / ")}</small>
+            </article>
+          ))}
+        </div>
       </div>
 
       <div className="career-training-layout">

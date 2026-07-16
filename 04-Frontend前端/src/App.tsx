@@ -35,8 +35,12 @@ import { downloadReviewExport, type ReviewExportFormat } from "./review/ReviewEx
 import { ReviewRepository } from "./review/ReviewRepository";
 import type { ReviewSession } from "./review/ReviewRecord";
 import { generateCoachReport } from "./training/CoachReport";
+import { analyzeErrorTrend } from "./training/ErrorTrendAnalyzer";
 import { MistakeLibrary } from "./training/MistakeLibrary";
+import { createPlayerProfile } from "./training/PlayerProfile";
+import { calculatePlayerRating } from "./training/RatingSystem";
 import { TrainingGenerator } from "./training/TrainingGenerator";
+import { generateTrainingPlan } from "./training/TrainingPlanGenerator";
 import { TrainingProgressRepository } from "./training/TrainingProgress";
 import { TrainingRepository } from "./training/TrainingRepository";
 import { calculateTrainingStatistics } from "./training/TrainingTask";
@@ -104,8 +108,17 @@ export default function App() {
   const savedReviews = useMemo(() => reviewRepository.listReviews(), [reviewRepository, savedReviewsVersion]);
   const savedReviewSessions = useMemo(() => reviewRepository.listReviewSessions(), [reviewRepository, savedReviewsVersion]);
   const mistakeRecords = useMemo(() => mistakeLibrary.refreshFromReviews(savedReviews), [mistakeLibrary, savedReviews]);
+  const trainingAttempts = useMemo(() => trainingProgressRepository.listAttempts(), [trainingProgressRepository, trainingProgressVersion]);
   const trainingProgress = useMemo(() => trainingProgressRepository.getSummary(mistakeRecords), [trainingProgressRepository, trainingProgressVersion, mistakeRecords]);
   const coachReport = useMemo(() => generateCoachReport(savedTrainingTasks, mistakeRecords, trainingProgress), [savedTrainingTasks, mistakeRecords, trainingProgress]);
+  const errorTrend = useMemo(() => analyzeErrorTrend(mistakeRecords, trainingAttempts), [mistakeRecords, trainingAttempts]);
+  const playerRating = useMemo(() => calculatePlayerRating(savedTrainingTasks, mistakeRecords, trainingProgress), [savedTrainingTasks, mistakeRecords, trainingProgress]);
+  const playerProfile = useMemo(
+    () => createPlayerProfile(savedGames, savedReviewSessions, trainingProgress, errorTrend, playerRating),
+    [savedGames, savedReviewSessions, trainingProgress, errorTrend, playerRating]
+  );
+  const sevenDayTrainingPlan = useMemo(() => generateTrainingPlan(7, coachReport, mistakeRecords, trainingProgress), [coachReport, mistakeRecords, trainingProgress]);
+  const thirtyDayTrainingPlan = useMemo(() => generateTrainingPlan(30, coachReport, mistakeRecords, trainingProgress), [coachReport, mistakeRecords, trainingProgress]);
   const currentMoveText = lastMove
     ? `${boardState.history.length}. ${pieceDisplayName(lastMove.piece)} ${formatPosition(lastMove.from)}→${formatPosition(lastMove.to)}`
     : "初始局面";
@@ -787,6 +800,11 @@ export default function App() {
             mistakes={mistakeRecords}
             progress={trainingProgress}
             coachReport={coachReport}
+            playerProfile={playerProfile}
+            playerRating={playerRating}
+            errorTrend={errorTrend}
+            sevenDayPlan={sevenDayTrainingPlan}
+            thirtyDayPlan={thirtyDayTrainingPlan}
             reviewCount={savedReviews.length}
             onGenerateMistakeTraining={handleGenerateMistakeTrainingTasks}
             onSubmitTraining={(task, isCorrect) => handleCompleteTrainingTask(task.id, isCorrect)}
