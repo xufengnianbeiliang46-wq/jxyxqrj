@@ -31,6 +31,8 @@ export function AIEngineStatus({ runtimeStatus, analysisStatus, config, logs }: 
         <strong>{config.hash} MB</strong>
         <span>Depth</span>
         <strong>{config.depth}</strong>
+        <span>MultiPV</span>
+        <strong>{config.multiPV}</strong>
         <span>运行状态</span>
         <strong>{engineStatusText(analysisStatus)}</strong>
         <span>路径</span>

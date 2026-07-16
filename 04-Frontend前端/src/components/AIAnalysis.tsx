@@ -54,6 +54,14 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
           <strong>{analysis.depth === null ? "等待AI" : `Depth ${analysis.depth}`}</strong>
         </section>
         <section className="metric-card">
+          <span>节点数</span>
+          <strong>{analysis.nodes === null ? "等待AI" : formatLargeNumber(analysis.nodes)}</strong>
+        </section>
+        <section className="metric-card">
+          <span>NPS</span>
+          <strong>{analysis.nps === null ? "等待AI" : `${formatLargeNumber(analysis.nps)}/s`}</strong>
+        </section>
+        <section className="metric-card">
           <span>配置深度</span>
           <strong>Depth {analysis.configuredDepth}</strong>
         </section>
@@ -88,9 +96,10 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
               <div key={line.rank} className="pv-line">
                 <span className="pv-rank">{line.rank}</span>
                 <div>
-                  <strong>{line.source}</strong>
+                  <strong>{line.score ?? line.source}</strong>
                   <p>{line.moves.join(" ")}</p>
                 </div>
+                <span className="pv-score">{line.depth ? `D${line.depth}` : ""}</span>
               </div>
             ))}
           </div>
@@ -103,6 +112,10 @@ export function AIAnalysis({ analysis, onStartReview }: AIAnalysisProps) {
       </section>
     </aside>
   );
+}
+
+function formatLargeNumber(value: number): string {
+  return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 }).format(value);
 }
 
 function engineStatusLabel(status: AnalysisState["engineStatus"]): string {

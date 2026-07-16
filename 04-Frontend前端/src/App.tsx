@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { AnalysisQueue } from "./ai/AnalysisQueue";
 import { type EngineAnalysisResult, PikafishEngineAdapter } from "./ai/EngineAdapter";
 import { createRendererUciTransport } from "./ai/ElectronUciTransport";
-import { defaultEngineConfig } from "./ai/engine.config";
+import { EngineLogger } from "./ai/EngineLogger";
 import { defaultEngineRuntimeStatus, type EngineLogEntry, type EngineRuntimeStatus } from "./ai/EngineRuntime";
 import { PikafishEngine } from "./ai/PikafishEngine";
 import { AIAnalysis } from "./components/AIAnalysis";
 import { AIEngineStatus } from "./components/AIEngineStatus";
+import { AISettings, loadAISettings } from "./components/AISettings";
 import { ChessBoard } from "./components/ChessBoard";
 import { MoveList } from "./components/MoveList";
 import { Sidebar } from "./components/Sidebar";
@@ -35,7 +36,8 @@ export default function App() {
   const openingRepository = useMemo(() => new OpeningRepository(), []);
   const trainingRepository = useMemo(() => new TrainingRepository(), []);
   const reviewRepository = useMemo(() => new ReviewRepository(), []);
-  const engineConfig = defaultEngineConfig;
+  const engineLogger = useMemo(() => new EngineLogger(), []);
+  const [engineConfig, setEngineConfig] = useState(() => loadAISettings());
   const uciTransport = useMemo(() => createRendererUciTransport(), []);
   const aiEngineAdapter = useMemo(() => new PikafishEngineAdapter(new PikafishEngine(uciTransport)), [uciTransport]);
   const reviewEngine = useMemo(() => new ReviewEngine(aiEngineAdapter), [aiEngineAdapter]);
@@ -54,7 +56,7 @@ export default function App() {
     ...defaultEngineRuntimeStatus,
     path: engineConfig.path
   }));
-  const [engineLogs, setEngineLogs] = useState<EngineLogEntry[]>([]);
+  const [engineLogs, setEngineLogs] = useState<EngineLogEntry[]>(() => engineLogger.list().slice(0, 28));
   const [selectedPosition, setSelectedPosition] = useState<Position | null>(null);
   const [legalTargets, setLegalTargets] = useState<Position[]>([]);
   const [statusMessage, setStatusMessage] = useState("就绪");
@@ -97,6 +99,12 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    const startupLog = engineLogger.write({
+      direction: "status",
+      message: "AI分析界面启动",
+      timestamp: new Date().toISOString()
+    });
+    setEngineLogs((logs) => prependEngineLog(logs, startupLog));
     const refreshStatus = () => {
       void uciTransport
         .queryStatus?.()
@@ -112,6 +120,11 @@ export default function App() {
               running: false,
               version: status.version || "unknown"
             }));
+            engineLogger.write({
+              direction: "error",
+              message: error instanceof Error ? error.message : "引擎状态查询失败",
+              timestamp: new Date().toISOString()
+            });
             setEngineLogs((logs) =>
               prependEngineLog(logs, {
                 direction: "error",
@@ -124,16 +137,19 @@ export default function App() {
     };
 
     const cleanupLog = uciTransport.onLog?.((entry) => {
+      engineLogger.write(entry);
       setEngineLogs((logs) => prependEngineLog(logs, entry));
       setEngineRuntimeStatus((status) => updateRuntimeStatusFromLog(status, entry));
     });
     const cleanupError = uciTransport.onError?.((message) => {
+      const entry: EngineLogEntry = {
+        direction: "error",
+        message,
+        timestamp: new Date().toISOString()
+      };
+      engineLogger.write(entry);
       setEngineLogs((logs) =>
-        prependEngineLog(logs, {
-          direction: "error",
-          message,
-          timestamp: new Date().toISOString()
-        })
+        prependEngineLog(logs, entry)
       );
       setEngineRuntimeStatus((status) => ({ ...status, running: false }));
     });
@@ -221,7 +237,10 @@ export default function App() {
 
     const task = analysisQueue.addTask({
       fen: boardState.fen,
-      depth: engineConfig.depth
+      depth: engineConfig.depth,
+      threads: engineConfig.threads,
+      hash: engineConfig.hash,
+      multiPV: engineConfig.multiPV
     });
 
     setEngineStatus("calculating");
@@ -494,6 +513,14 @@ export default function App() {
             sourceCounts={{ games: savedGames.length, openings: savedOpenings.length }}
             onGenerateTasks={handleGenerateTrainingTasks}
             onCompleteTask={(task, isCorrect) => handleCompleteTrainingTask(task.id, isCorrect)}
+          />
+        ) : activePage === "settings" ? (
+          <AISettings
+            settings={engineConfig}
+            onChange={(settings) => {
+              setEngineConfig(settings);
+              setStatusMessage("AI参数已保存");
+            }}
           />
         ) : (
           <PlaceholderPage page={activePage} onFeedback={setStatusMessage} />

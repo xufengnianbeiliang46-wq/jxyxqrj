@@ -1,8 +1,11 @@
-import { PikafishEngine, type PikafishAnalysis, type UciScore } from "./PikafishEngine";
+import { PikafishEngine, type PikafishAnalysis, type UciPrincipalVariation, type UciScore } from "./PikafishEngine";
 
 export interface EngineAnalysisRequest {
   fen: string;
   depth?: number;
+  threads?: number;
+  hash?: number;
+  multiPV?: number;
 }
 
 export interface EngineAnalysisResult {
@@ -11,8 +14,11 @@ export interface EngineAnalysisResult {
   evaluation: string | null;
   score: UciScore | null;
   depth: number | null;
+  nodes: number | null;
+  nps: number | null;
   thinkingTimeMs: number;
   principalVariation: string[];
+  variations: UciPrincipalVariation[];
   source: "pikafish";
   rawLines: string[];
 }
@@ -30,7 +36,10 @@ export class PikafishEngineAdapter implements EngineAdapter {
 
   async analyze(request: EngineAnalysisRequest): Promise<EngineAnalysisResult> {
     const analysis = await this.engine.analyzePosition(request.fen, {
-      depth: request.depth
+      depth: request.depth,
+      threads: request.threads,
+      hash: request.hash,
+      multiPV: request.multiPV
     });
     this.latestAnalysis = mapPikafishAnalysis(analysis);
 
@@ -67,8 +76,11 @@ export function mapPikafishAnalysis(analysis: PikafishAnalysis): EngineAnalysisR
     evaluation: analysis.score?.display ?? null,
     score: analysis.score,
     depth: analysis.depth,
+    nodes: analysis.nodes,
+    nps: analysis.nps,
     thinkingTimeMs: analysis.thinkingTimeMs,
     principalVariation: analysis.principalVariation,
+    variations: analysis.variations,
     source: "pikafish",
     rawLines: analysis.rawLines
   };

@@ -9,6 +9,10 @@ export interface PrincipalVariationLine {
   rank: number;
   moves: string[];
   source: "rules-engine" | "pikafish";
+  score?: string | null;
+  depth?: number | null;
+  nodes?: number | null;
+  nps?: number | null;
 }
 
 export interface AnalysisState {
@@ -22,6 +26,8 @@ export interface AnalysisState {
   evaluation: string | null;
   bestMove: string | null;
   depth: number | null;
+  nodes: number | null;
+  nps: number | null;
   thinkingTime: string | null;
   principalVariation: PrincipalVariationLine[];
   statusText: string;

@@ -143,6 +143,7 @@ export class PikafishProcessManager {
   private applyEngineOptions(): void {
     this.sendCommand(`setoption name Threads value ${this.config.threads}`);
     this.sendCommand(`setoption name Hash value ${this.config.hash}`);
+    this.sendCommand(`setoption name MultiPV value ${this.config.multiPV}`);
   }
 
   private handleOutputChunk(chunk: string, stream: "stdout" | "stderr"): void {

@@ -47,8 +47,24 @@ class FakeEngineAdapter implements EngineAdapter {
         display: "+0.12"
       },
       depth: request.depth ?? null,
+      nodes: 1000,
+      nps: 5000,
       thinkingTimeMs: 20,
       principalVariation: [`best-${request.fen}`],
+      variations: [
+        {
+          rank: 1,
+          depth: request.depth ?? null,
+          score: {
+            type: "cp",
+            value: 12,
+            display: "+0.12"
+          },
+          nodes: 1000,
+          nps: 5000,
+          moves: [`best-${request.fen}`]
+        }
+      ],
       source: "pikafish",
       rawLines: []
     };

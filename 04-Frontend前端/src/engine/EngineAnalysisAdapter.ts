@@ -8,6 +8,7 @@ interface EngineAnalysisOptions {
     depth: number;
     threads: number;
     hash: number;
+    multiPV?: number;
   };
 }
 
@@ -34,16 +35,10 @@ export class EngineAnalysisAdapter {
       evaluation: aiAnalysis?.evaluation ?? null,
       bestMove: aiAnalysis?.bestMove ?? null,
       depth: aiAnalysis?.depth ?? null,
+      nodes: aiAnalysis?.nodes ?? null,
+      nps: aiAnalysis?.nps ?? null,
       thinkingTime: aiAnalysis ? `${(aiAnalysis.thinkingTimeMs / 1000).toFixed(2)}s` : null,
-      principalVariation: aiAnalysis?.principalVariation.length
-        ? [
-            {
-              rank: 1,
-              moves: aiAnalysis.principalVariation,
-              source: "pikafish"
-            }
-          ]
-        : [],
+      principalVariation: mapPrincipalVariations(aiAnalysis),
       statusText: hasAiAnalysis ? "Pikafish分析完成" : boardState.gameOver ? "棋局已结束，等待复盘分析" : "等待AI分析",
       source: hasAiAnalysis ? "pikafish" : "pikafish-pending",
       engineStatus: options.engineStatus ?? (hasAiAnalysis ? "completed" : "idle"),
@@ -53,6 +48,38 @@ export class EngineAnalysisAdapter {
       lastMovePiece: lastMove?.piece ?? null
     };
   }
+}
+
+function mapPrincipalVariations(aiAnalysis?: EngineAnalysisResult | null): AnalysisState["principalVariation"] {
+  if (!aiAnalysis) {
+    return [];
+  }
+
+  if (aiAnalysis.variations.length > 0) {
+    return aiAnalysis.variations.map((variation) => ({
+      rank: variation.rank,
+      moves: variation.moves,
+      source: "pikafish",
+      score: variation.score?.display ?? null,
+      depth: variation.depth,
+      nodes: variation.nodes,
+      nps: variation.nps
+    }));
+  }
+
+  return aiAnalysis.principalVariation.length
+    ? [
+        {
+          rank: 1,
+          moves: aiAnalysis.principalVariation,
+          source: "pikafish",
+          score: aiAnalysis.evaluation,
+          depth: aiAnalysis.depth,
+          nodes: aiAnalysis.nodes,
+          nps: aiAnalysis.nps
+        }
+      ]
+    : [];
 }
 
 function countPieces(boardState: BoardState) {

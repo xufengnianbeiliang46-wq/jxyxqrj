@@ -17,16 +17,29 @@ describe("PikafishEngine", () => {
   });
 
   it("parses bestmove and score information from UCI output", () => {
-    const info = parseUciInfoLine("info depth 25 score cp 35 nodes 123 pv h2e2 h9g7");
+    const info = parseUciInfoLine("info depth 25 multipv 2 score cp 35 nodes 123 nps 456 pv h2e2 h9g7");
 
     expect(parseBestMoveLine("bestmove h2e2 ponder h9g7")).toBe("h2e2");
     expect(info.depth).toBe(25);
+    expect(info.multiPV).toBe(2);
     expect(info.score).toEqual({
       type: "cp",
       value: 35,
       display: "+0.35"
     });
+    expect(info.nodes).toBe(123);
+    expect(info.nps).toBe(456);
     expect(info.principalVariation).toEqual(["h2e2", "h9g7"]);
+  });
+
+  it("parses mate scores from UCI output", () => {
+    const info = parseUciInfoLine("info depth 18 score mate -3 pv h2e2 h9g7");
+
+    expect(info.score).toEqual({
+      type: "mate",
+      value: -3,
+      display: "M-3"
+    });
   });
 
   it("runs a full UCI analysis flow through a transport", async () => {
@@ -45,7 +58,37 @@ describe("PikafishEngine", () => {
     expect(analysis.bestMove).toBe("h2e2");
     expect(analysis.depth).toBe(12);
     expect(analysis.score?.display).toBe("-0.24");
+    expect(analysis.nodes).toBe(24000);
+    expect(analysis.nps).toBe(120000);
     expect(analysis.principalVariation).toEqual(["h2e2", "h9g7"]);
+    expect(analysis.variations).toHaveLength(3);
+  });
+
+  it("applies analysis settings and collects MultiPV lines", async () => {
+    const transport = new FakeUciTransport();
+    const engine = new PikafishEngine(transport);
+    const fen = "9/9/9/9/9/9/9/9/9/9 r - - 0 1";
+
+    const analysis = await engine.analyzePosition(fen, {
+      depth: 18,
+      threads: 4,
+      hash: 512,
+      multiPV: 3,
+      timeoutMs: 1000
+    });
+
+    expect(transport.commands).toEqual([
+      "uci",
+      "isready",
+      "setoption name Threads value 4",
+      "setoption name Hash value 512",
+      "setoption name MultiPV value 3",
+      `position fen ${fen}`,
+      "go depth 18"
+    ]);
+    expect(analysis.variations.map((line) => line.rank)).toEqual([1, 2, 3]);
+    expect(analysis.variations[1].score?.display).toBe("+0.18");
+    expect(analysis.variations[2].score?.display).toBe("M6");
   });
 });
 
@@ -73,7 +116,9 @@ class FakeUciTransport implements UciTransport {
     }
 
     if (command.startsWith("go depth")) {
-      this.emit("info depth 12 score cp -24 pv h2e2 h9g7");
+      this.emit("info depth 12 multipv 1 score cp -24 nodes 24000 nps 120000 pv h2e2 h9g7");
+      this.emit("info depth 12 multipv 2 score cp 18 nodes 23000 nps 115000 pv b0c2 b9c7");
+      this.emit("info depth 12 multipv 3 score mate 6 nodes 22000 nps 110000 pv h0g2 h9g7");
       this.emit("bestmove h2e2 ponder h9g7");
     }
   }

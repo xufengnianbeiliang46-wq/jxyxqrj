@@ -16,20 +16,38 @@ export interface PikafishAnalysis {
   bestMove: string | null;
   depth: number | null;
   score: UciScore | null;
+  nodes: number | null;
+  nps: number | null;
   principalVariation: string[];
+  variations: UciPrincipalVariation[];
   thinkingTimeMs: number;
   rawLines: string[];
 }
 
 export interface AnalyzePositionOptions {
   depth?: number;
+  threads?: number;
+  hash?: number;
+  multiPV?: number;
   timeoutMs?: number;
 }
 
 export interface ParsedUciInfo {
   depth?: number;
+  multiPV?: number;
   score?: UciScore;
+  nodes?: number;
+  nps?: number;
   principalVariation?: string[];
+}
+
+export interface UciPrincipalVariation {
+  rank: number;
+  depth: number | null;
+  score: UciScore | null;
+  nodes: number | null;
+  nps: number | null;
+  moves: string[];
 }
 
 const defaultTimeoutMs = 15000;
@@ -79,9 +97,11 @@ export class PikafishEngine {
     const timeoutMs = options.timeoutMs ?? defaultTimeoutMs;
 
     await this.start();
+    await this.applyAnalysisOptions(options);
 
     const rawLines: string[] = [];
     let latestInfo: ParsedUciInfo = {};
+    const variations = new Map<number, UciPrincipalVariation>();
     const startTime = now();
 
     return new Promise<PikafishAnalysis>((resolve, reject) => {
@@ -94,10 +114,14 @@ export class PikafishEngine {
         rawLines.push(line);
 
         if (line.startsWith("info ")) {
-          latestInfo = {
-            ...latestInfo,
-            ...parseUciInfoLine(line)
-          };
+          const parsedInfo = parseUciInfoLine(line);
+          if (parsedInfo.multiPV === undefined || parsedInfo.multiPV === 1) {
+            latestInfo = {
+              ...latestInfo,
+              ...parsedInfo
+            };
+          }
+          recordVariation(variations, parsedInfo);
           return;
         }
 
@@ -109,12 +133,17 @@ export class PikafishEngine {
 
         globalThis.clearTimeout(timeout);
         unsubscribe();
+        const sortedVariations = Array.from(variations.values()).sort((left, right) => left.rank - right.rank);
+        const primaryVariation = sortedVariations[0];
         resolve({
           fen,
           bestMove,
-          depth: latestInfo.depth ?? null,
-          score: latestInfo.score ?? null,
-          principalVariation: latestInfo.principalVariation ?? [],
+          depth: primaryVariation?.depth ?? latestInfo.depth ?? null,
+          score: primaryVariation?.score ?? latestInfo.score ?? null,
+          nodes: primaryVariation?.nodes ?? latestInfo.nodes ?? null,
+          nps: primaryVariation?.nps ?? latestInfo.nps ?? null,
+          principalVariation: primaryVariation?.moves ?? latestInfo.principalVariation ?? [],
+          variations: sortedVariations,
           thinkingTimeMs: Math.max(0, Math.round(now() - startTime)),
           rawLines
         });
@@ -158,6 +187,18 @@ export class PikafishEngine {
 
     return this.transport;
   }
+
+  private async applyAnalysisOptions(options: AnalyzePositionOptions): Promise<void> {
+    const commands = [
+      options.threads ? `setoption name Threads value ${options.threads}` : null,
+      options.hash ? `setoption name Hash value ${options.hash}` : null,
+      options.multiPV ? `setoption name MultiPV value ${options.multiPV}` : null
+    ].filter((command): command is string => Boolean(command));
+
+    for (const command of commands) {
+      await this.sendCommand(command);
+    }
+  }
 }
 
 export function buildPositionCommand(fen: string): string {
@@ -177,15 +218,16 @@ export function parseUciInfoLine(line: string): ParsedUciInfo {
   const tokens = line.trim().split(/\s+/);
   const result: ParsedUciInfo = {};
   const depthIndex = tokens.indexOf("depth");
+  const multiPVIndex = tokens.indexOf("multipv");
   const scoreIndex = tokens.indexOf("score");
+  const nodesIndex = tokens.indexOf("nodes");
+  const npsIndex = tokens.indexOf("nps");
   const pvIndex = tokens.indexOf("pv");
 
-  if (depthIndex >= 0) {
-    const depth = Number.parseInt(tokens[depthIndex + 1], 10);
-    if (Number.isFinite(depth)) {
-      result.depth = depth;
-    }
-  }
+  assignInteger(result, "depth", readInteger(tokens, depthIndex));
+  assignInteger(result, "multiPV", readInteger(tokens, multiPVIndex));
+  assignInteger(result, "nodes", readInteger(tokens, nodesIndex));
+  assignInteger(result, "nps", readInteger(tokens, npsIndex));
 
   if (scoreIndex >= 0) {
     const scoreType = tokens[scoreIndex + 1];
@@ -218,4 +260,40 @@ export function formatUciScore(type: UciScore["type"], value: number): string {
 
 function now(): number {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function readInteger(tokens: string[], index: number): number | undefined {
+  if (index < 0) {
+    return undefined;
+  }
+
+  const value = Number.parseInt(tokens[index + 1], 10);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function assignInteger(
+  result: ParsedUciInfo,
+  key: "depth" | "multiPV" | "nodes" | "nps",
+  value: number | undefined
+): void {
+  if (value !== undefined) {
+    result[key] = value;
+  }
+}
+
+function recordVariation(variations: Map<number, UciPrincipalVariation>, info: ParsedUciInfo): void {
+  if (!info.principalVariation || info.principalVariation.length === 0) {
+    return;
+  }
+
+  const rank = info.multiPV ?? 1;
+  const previous = variations.get(rank);
+  variations.set(rank, {
+    rank,
+    depth: info.depth ?? previous?.depth ?? null,
+    score: info.score ?? previous?.score ?? null,
+    nodes: info.nodes ?? previous?.nodes ?? null,
+    nps: info.nps ?? previous?.nps ?? null,
+    moves: info.principalVariation
+  });
 }

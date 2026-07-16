@@ -5,6 +5,7 @@ export class MockUciTransport implements UciTransport, EngineRuntimeControls {
   private readonly handlers = new Set<(line: string) => void>();
   private readonly logHandlers = new Set<(entry: EngineLogEntry) => void>();
   private running = false;
+  private multiPV = 1;
 
   async start(): Promise<void> {
     this.running = true;
@@ -23,6 +24,17 @@ export class MockUciTransport implements UciTransport, EngineRuntimeControls {
 
     this.emitLog("send", command);
 
+    if (command.startsWith("setoption name MultiPV value")) {
+      const parts = command.split(/\s+/);
+      const value = Number.parseInt(parts[parts.length - 1] ?? "1", 10);
+      this.multiPV = Number.isFinite(value) ? Math.max(1, value) : 1;
+      return;
+    }
+
+    if (command.startsWith("setoption name")) {
+      return;
+    }
+
     if (command === "uci") {
       this.emitAsync("id name Mock Pikafish 1.0");
       this.emitAsync("uciok");
@@ -35,7 +47,12 @@ export class MockUciTransport implements UciTransport, EngineRuntimeControls {
     }
 
     if (command.startsWith("go depth")) {
-      this.emitAsync("info depth 18 score cp 35 pv h2e2 h9g7");
+      const lines = [
+        "info depth 18 multipv 1 score cp 35 nodes 120000 nps 600000 pv h2e2 h9g7",
+        "info depth 18 multipv 2 score cp 18 nodes 118000 nps 590000 pv b0c2 b9c7",
+        "info depth 18 multipv 3 score mate 6 nodes 112000 nps 560000 pv h0g2 h9g7"
+      ];
+      lines.slice(0, this.multiPV).forEach((line) => this.emitAsync(line));
       this.emitAsync("bestmove h2e2 ponder h9g7");
     }
   }

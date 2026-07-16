@@ -10,7 +10,8 @@ describe("PikafishProcessManager", () => {
       path: "./engines/pikafish.exe",
       depth: 18,
       threads: 4,
-      hash: 512
+      hash: 512,
+      multiPV: 3
     };
     const manager = new PikafishProcessManager(config, (command, args, options) => {
       fakeProcess.spawnArgs = { command, args, options };
@@ -32,6 +33,7 @@ describe("PikafishProcessManager", () => {
     expect(fakeProcess.stdin.writes).toEqual([
       "setoption name Threads value 4\n",
       "setoption name Hash value 512\n",
+      "setoption name MultiPV value 3\n",
       "uci\n",
       "quit\n"
     ]);
@@ -40,6 +42,7 @@ describe("PikafishProcessManager", () => {
       "status:running",
       "send:setoption name Threads value 4",
       "send:setoption name Hash value 512",
+      "send:setoption name MultiPV value 3",
       "send:uci",
       "receive:uciok",
       "receive:readyok",
@@ -54,7 +57,8 @@ describe("PikafishProcessManager", () => {
       path: "./engines/pikafish.exe",
       depth: 18,
       threads: 4,
-      hash: 512
+      hash: 512,
+      multiPV: 3
     };
     const manager = new PikafishProcessManager(config, () => {
       throw new Error("spawn should not run");

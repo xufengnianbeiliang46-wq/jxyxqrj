@@ -6,7 +6,8 @@ const config: EngineRuntimeConfig = {
   path: "./engines/pikafish.exe",
   depth: 18,
   threads: 4,
-  hash: 512
+  hash: 512,
+  multiPV: 3
 };
 
 describe("EngineManager", () => {
