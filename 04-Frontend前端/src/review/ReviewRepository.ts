@@ -2,6 +2,7 @@ import type { GameStorage } from "../game/GameRepository";
 import { MemoryGameStorage } from "../game/GameRepository";
 import type { GameRecord } from "../game/GameRecord";
 import {
+  createReviewRecord,
   createReviewSession,
   type ReviewAnalysisSummary,
   type ReviewRecord,
@@ -67,7 +68,21 @@ export class ReviewRepository {
 
     try {
       const parsed = JSON.parse(raw) as ReviewSession[];
-      return parsed.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      return parsed
+        .map((session) => ({
+          ...session,
+          game: {
+            ...session.game,
+            analysis: session.game.analysis ?? [],
+            moveAnalyses: session.game.moveAnalyses ?? []
+          },
+          reviews: session.reviews.map(normalizeReviewRecord),
+          analysisSummary: {
+            ...session.analysisSummary,
+            critical: session.analysisSummary.critical ?? 0
+          }
+        }))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     } catch {
       return [];
     }
@@ -98,7 +113,7 @@ export class ReviewRepository {
 
     try {
       const parsed = JSON.parse(raw) as ReviewRecord[];
-      return sortReviewTimeline(parsed);
+      return sortReviewTimeline(parsed.map(normalizeReviewRecord));
     } catch {
       return [];
     }
@@ -107,6 +122,20 @@ export class ReviewRepository {
   private writeReviewSessions(sessions: ReviewSession[]): void {
     this.storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))));
   }
+}
+
+function normalizeReviewRecord(review: ReviewRecord): ReviewRecord {
+  return createReviewRecord({
+    ...review,
+    category: review.category,
+    mover: review.mover,
+    depth: review.depth,
+    principalVariation: review.principalVariation,
+    principalVariationNotation: review.principalVariationNotation,
+    bestMoveNotation: review.bestMoveNotation,
+    thinkingTimeMs: review.thinkingTimeMs,
+    moveTimeMs: review.moveTimeMs
+  });
 }
 
 export function sortReviewTimeline(reviews: ReviewRecord[]): ReviewRecord[] {

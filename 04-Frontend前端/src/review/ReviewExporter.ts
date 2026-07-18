@@ -1,5 +1,6 @@
 import type { ReviewRecord, ReviewSession } from "./ReviewRecord";
-import { sortReviewsByMove } from "./ReviewRecord";
+import { getReviewCategory, sortReviewsByMove } from "./ReviewRecord";
+import { createProfessionalReviewReport } from "./ReviewReportModel";
 
 export type ReviewExportFormat = "json" | "pgn" | "html" | "pdf";
 
@@ -29,7 +30,7 @@ export function exportReviewSession(session: ReviewSession, format: ReviewExport
 export function exportReviewSessionAsJSON(session: ReviewSession): ReviewExportResult {
   const payload = {
     schema: "jxy-xiangqi-ai-review",
-    version: "1.9",
+    version: "2.9",
     exportedAt: new Date().toISOString(),
     session
   };
@@ -52,7 +53,7 @@ export function exportReviewSessionAsPGN(session: ReviewSession): ReviewExportRe
     ["Engine", session.analysisSummary.engineName],
     ["Depth", session.analysisSummary.depth?.toString() ?? "unknown"],
     ["TotalMoves", session.analysisSummary.totalMoves.toString()],
-    ["Mistakes", (session.analysisSummary.mistake + session.analysisSummary.blunder).toString()]
+    ["Mistakes", (session.analysisSummary.mistake + session.analysisSummary.blunder + (session.analysisSummary.critical ?? 0)).toString()]
   ];
   const moves = formatReviewedMoves(session.reviews);
 
@@ -130,7 +131,11 @@ export function printReviewSessionAsPDF(session: ReviewSession): ReviewExportRes
 
 export function createReviewReportHTML(session: ReviewSession): string {
   const sortedReviews = sortReviewsByMove(session.reviews);
-  const criticalReviews = sortedReviews.filter((review) => review.severity === "mistake" || review.severity === "blunder");
+  const report = createProfessionalReviewReport(sortedReviews);
+  const criticalReviews = sortedReviews.filter((review) => {
+    const category = getReviewCategory(review);
+    return category === "mistake" || category === "blunder" || category === "critical";
+  });
   const keyReviews = criticalReviews.length > 0 ? criticalReviews.slice(0, 8) : sortedReviews.slice(0, 8);
   const boardFen = keyReviews[0]?.fen ?? session.game.currentFen ?? session.game.initialFen;
 
@@ -147,7 +152,7 @@ export function createReviewReportHTML(session: ReviewSession): string {
     p { line-height: 1.7; }
     .meta, .stats, .report-grid { display: grid; gap: 12px; }
     .meta { grid-template-columns: repeat(4, 1fr); margin: 20px 0; }
-    .stats { grid-template-columns: repeat(6, 1fr); }
+    .stats { grid-template-columns: repeat(7, 1fr); }
     .card { padding: 14px; border: 1px solid #d8c49e; border-radius: 8px; background: #fffaf0; }
     .card span { display: block; color: #735d3f; font-size: 12px; }
     .card strong { display: block; margin-top: 6px; font-size: 20px; }
@@ -159,6 +164,7 @@ export function createReviewReportHTML(session: ReviewSession): string {
     .curve { width: 100%; height: 160px; border: 1px solid #d8c49e; background: #fffaf0; }
     .curve line { stroke: #d3c09a; stroke-width: 1; }
     .curve polyline { fill: none; stroke: #2f8759; stroke-width: 2.6; }
+    .comment { margin: 18px 0; padding: 14px; border-left: 4px solid #477fa8; background: #edf4f8; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; background: #fffaf0; }
     th, td { padding: 8px; border: 1px solid #d8c49e; text-align: left; font-size: 13px; }
     th { background: #ead9b9; }
@@ -176,6 +182,8 @@ export function createReviewReportHTML(session: ReviewSession): string {
     <div class="card"><span>Depth</span><strong>${session.analysisSummary.depth ?? "-"}</strong></div>
   </section>
 
+  <div class="comment"><strong>AI综合评价（${report.overallScore}分）</strong><p>${escapeHtml(report.aiEvaluation)}</p></div>
+
   <section class="stats">
     <div class="card"><span>Best</span><strong>${session.analysisSummary.best}</strong></div>
     <div class="card"><span>Excellent</span><strong>${session.analysisSummary.excellent}</strong></div>
@@ -183,6 +191,7 @@ export function createReviewReportHTML(session: ReviewSession): string {
     <div class="card"><span>Inaccuracy</span><strong>${session.analysisSummary.inaccuracy}</strong></div>
     <div class="card"><span>Mistake</span><strong>${session.analysisSummary.mistake}</strong></div>
     <div class="card"><span>Blunder</span><strong>${session.analysisSummary.blunder}</strong></div>
+    <div class="card"><span>Critical</span><strong>${session.analysisSummary.critical ?? 0}</strong></div>
   </section>
 
   <h2>棋盘截图与评分曲线</h2>
@@ -193,9 +202,9 @@ export function createReviewReportHTML(session: ReviewSession): string {
 
   <h2>关键节点</h2>
   <table>
-    <thead><tr><th>步数</th><th>原走法</th><th>等级</th><th>最佳着法</th><th>评分变化</th><th>AI解释</th></tr></thead>
+    <thead><tr><th>步数</th><th>原走法</th><th>等级</th><th>最佳着法</th><th>评分变化</th><th>Depth</th><th>PV变化</th><th>AI解释</th></tr></thead>
     <tbody>
-      ${keyReviews.map((review) => `<tr><td>${review.moveNumber}</td><td>${escapeHtml(review.userMove)}</td><td>${escapeHtml(review.severity)}</td><td>${escapeHtml(review.bestMove)}</td><td>${review.evaluationBefore} → ${review.evaluationAfter}</td><td>${escapeHtml(review.explanation)}</td></tr>`).join("")}
+      ${keyReviews.map((review) => `<tr><td>${review.moveNumber}</td><td>${escapeHtml(review.userMove)}</td><td>${escapeHtml(getReviewCategory(review))}</td><td>${escapeHtml(review.bestMoveNotation)}</td><td>${review.evaluationBefore} → ${review.evaluationAfter}</td><td>${review.depth ?? "-"}</td><td>${escapeHtml(review.principalVariationNotation.join(" ") || review.principalVariation.join(" "))}</td><td>${escapeHtml(review.explanation)}</td></tr>`).join("")}
     </tbody>
   </table>
 </body>
@@ -204,7 +213,7 @@ export function createReviewReportHTML(session: ReviewSession): string {
 
 function formatReviewedMoves(reviews: ReviewRecord[]): string {
   return sortReviewsByMove(reviews)
-    .map((review) => `${review.moveNumber}. ${review.userMove} {${review.severity}; eval ${review.evaluationAfter}; best ${review.bestMove}}`)
+    .map((review) => `${review.moveNumber}. ${review.userMove} {${getReviewCategory(review)}; eval ${review.evaluationAfter}; best ${review.bestMove}}`)
     .join(" ");
 }
 

@@ -38,7 +38,7 @@ import { TrainingCenter } from "./pages/TrainingCenter";
 import { ReviewEngine } from "./review/ReviewEngine";
 import { downloadReviewExport, type ReviewExportFormat } from "./review/ReviewExporter";
 import { ReviewRepository } from "./review/ReviewRepository";
-import type { ReviewSession } from "./review/ReviewRecord";
+import { reviewsToGameAnalysis, type ReviewSession } from "./review/ReviewRecord";
 import { generateCoachReport } from "./training/CoachReport";
 import { analyzeErrorTrend } from "./training/ErrorTrendAnalyzer";
 import { MistakeLibrary } from "./training/MistakeLibrary";
@@ -770,7 +770,20 @@ export default function App() {
   function handleOpenHistoryReview(game: GameRecord) {
     setActiveReviewGameId(game.id);
     setActivePage("review");
-    setStatusMessage(`已进入复盘：${formatGameTitle(game)}`);
+    const session = reviewRepository.loadReviewSession(game.id);
+
+    if (hasCompleteProfessionalReview(game, session)) {
+      setStatusMessage(`已载入AI复盘：${formatGameTitle(game)}`);
+      return;
+    }
+
+    if (batchStatus === "running" || batchStatus === "paused") {
+      setStatusMessage("已有棋局正在复盘，请完成或取消当前任务后继续");
+      return;
+    }
+
+    setStatusMessage(`正在自动复盘：${formatGameTitle(game)}`);
+    void analyzeAndSaveReview(game);
   }
 
   function restoreGame(game: GameRecord): boolean {
@@ -918,10 +931,16 @@ export default function App() {
         return;
       }
 
-      reviewRepository.saveReviewSession(game, reviews, {
+      const analysis = reviewsToGameAnalysis(reviews);
+      const analyzedGame = gameRepository.saveGameAnalysis(game.id, analysis) ?? {
+        ...game,
+        analysis
+      };
+      reviewRepository.saveReviewSession(analyzedGame, reviews, {
         engineName: "Pikafish",
         depth: engineConfig.depth
       });
+      setSavedGamesVersion((version) => version + 1);
       setSavedReviewsVersion((version) => version + 1);
       setActiveReviewGameId(game.id);
       setActivePage("review");
@@ -1190,6 +1209,19 @@ function getGameResult(boardState: BoardState): GameRecord["result"] {
 
 function formatGameTitle(game: GameRecord): string {
   return `${game.redPlayerName} 对 ${game.blackPlayerName} · ${game.moves.length}步`;
+}
+
+function hasCompleteProfessionalReview(game: GameRecord, session: ReviewSession | null): boolean {
+  if (game.moves.length === 0) {
+    return true;
+  }
+
+  return Boolean(
+    session
+    && session.analysisSummary.engineName === "Pikafish"
+    && session.reviews.length === game.moves.length
+    && game.analysis?.length === game.moves.length
+  );
 }
 
 function isLegalTarget(position: Position, legalTargets: Position[]): boolean {

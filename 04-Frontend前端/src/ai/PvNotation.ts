@@ -1,4 +1,5 @@
-import { XiangQiEngineAdapter } from "../engine/XiangQiEngineAdapter";
+import { XiangQiEngineAdapter, type Position } from "../engine/XiangQiEngineAdapter";
+import { moveRecordToNotation } from "../game/MoveNotation";
 
 const fileLetters = "abcdefghi";
 const chineseNumbers = ["一", "二", "三", "四", "五", "六", "七", "八", "九"];
@@ -43,8 +44,37 @@ export function uciMoveToChinese(move: string, fen = new XiangQiEngineAdapter().
   return `${pieceName}${fromFile}${direction}${targetText}`;
 }
 
-export function pvToChinese(moves: string[], fen?: string): string[] {
-  return moves.map((move) => uciMoveToChinese(move, fen));
+export function pvToChinese(moves: string[], fen = new XiangQiEngineAdapter().getBoardState().fen): string[] {
+  let engine: XiangQiEngineAdapter;
+
+  try {
+    engine = new XiangQiEngineAdapter(fen);
+  } catch {
+    return moves.map((move) => uciMoveToChinese(move, fen));
+  }
+
+  return moves.map((move) => {
+    const currentFen = engine.getBoardState().fen;
+    const parsedMove = parseUciMove(move);
+
+    if (!parsedMove) {
+      return move;
+    }
+
+    const result = engine.makeMove(parsedMove.from, parsedMove.to);
+    return result.success && result.record ? moveRecordToNotation(result.record) : uciMoveToChinese(move, currentFen);
+  });
+}
+
+export function positionsToUciMove(from: Position, to: Position): string {
+  const fromFile = fileLetters[from.x];
+  const toFile = fileLetters[to.x];
+
+  if (!fromFile || !toFile || from.y < 0 || from.y > 9 || to.y < 0 || to.y > 9) {
+    return "";
+  }
+
+  return `${fromFile}${from.y}${toFile}${to.y}`;
 }
 
 export function parseUciMove(move: string): { from: { x: number; y: number }; to: { x: number; y: number } } | null {

@@ -9,6 +9,7 @@ describe("BatchAnalysis", () => {
   it("analyzes game moves sequentially and classifies move quality", async () => {
     const adapter = new SequenceEngineAdapter([
       createResult("fen-0", 20),
+      createResult("fen-0-after", 10),
       createResult("fen-1", 340)
     ]);
     const batch = new BatchAnalysis(adapter, new AnalysisCache(new MemoryStorage()));
@@ -18,20 +19,25 @@ describe("BatchAnalysis", () => {
       progress.push(item);
     });
 
-    expect(adapter.requests.map((request) => request.fen)).toEqual(["fen-0", "fen-1"]);
+    expect(adapter.requests.map((request) => request.fen)).toEqual(["fen-0", "fen-0-after", "fen-1-after"]);
     expect(adapter.requests[0]).toMatchObject({ depth: 18, threads: 4, hash: 512, multiPV: 3 });
     expect(reviews).toHaveLength(2);
     expect(reviews[0]).toMatchObject({
       moveNumber: 1,
       userMove: "炮二平五",
       severity: "good",
-      evaluationAfter: 20
+      category: "good",
+      evaluationBefore: 20,
+      evaluationAfter: 10,
+      depth: 18,
+      principalVariation: ["h2e2", "h9g7"]
     });
     expect(reviews[1]).toMatchObject({
       moveNumber: 2,
       userMove: "马8进7",
       severity: "blunder",
-      evaluationBefore: 20,
+      category: "blunder",
+      evaluationBefore: 10,
       evaluationAfter: 340
     });
     expect(progress[progress.length - 1]).toMatchObject({ status: "completed", currentMove: 2 });
@@ -40,7 +46,7 @@ describe("BatchAnalysis", () => {
   it("uses cached analysis before calling the engine", async () => {
     const cache = new AnalysisCache(new MemoryStorage());
     cache.set({ fen: "fen-0", depth: 18, threads: 4, hash: 512, multiPV: 3 }, createResult("fen-0", 64));
-    const adapter = new SequenceEngineAdapter([]);
+    const adapter = new SequenceEngineAdapter([createResult("fen-0-after", 54)]);
     const batch = new BatchAnalysis(adapter, cache);
 
     const reviews = await batch.start(createGame([createMove("red-cannon", "red", "cannon", { x: 7, y: 7 }, { x: 4, y: 7 }, "red", "fen-0")]), {
@@ -50,10 +56,11 @@ describe("BatchAnalysis", () => {
       multiPV: 3
     });
 
-    expect(adapter.requests).toEqual([]);
+    expect(adapter.requests.map((request) => request.fen)).toEqual(["fen-0-after"]);
     expect(reviews[0]).toMatchObject({
       userMove: "炮二平五",
-      evaluationAfter: 64
+      evaluationBefore: 64,
+      evaluationAfter: 54
     });
   });
 
@@ -80,6 +87,8 @@ describe("BatchAnalysis", () => {
     expect(classifyEvaluationDelta(-41)).toBe("inaccuracy");
     expect(classifyEvaluationDelta(-150)).toBe("mistake");
     expect(classifyEvaluationDelta(-301)).toBe("blunder");
+    expect(classifyEvaluationDelta(-501)).toBe("critical");
+    expect(classifyEvaluationDelta(-900, true)).toBe("best");
   });
 });
 

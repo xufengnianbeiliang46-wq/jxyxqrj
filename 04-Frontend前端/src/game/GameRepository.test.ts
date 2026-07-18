@@ -59,6 +59,38 @@ describe("GameRepository", () => {
     expect(restoredState.fen).toBe(loadedGame!.currentFen);
     expect(restoredState.history).toHaveLength(loadedGame!.moves.length);
   });
+
+  it("persists professional per-move review analysis on the game record", () => {
+    const repository = new GameRepository(new MemoryGameStorage());
+    const game = createPlayedGame();
+    repository.saveGame(game);
+
+    const updated = repository.saveGameAnalysis(game.id, [
+      {
+        moveNumber: 1,
+        move: "炮二平五",
+        bestMove: "h7e7",
+        bestMoveNotation: "炮二平五",
+        scoreBefore: 12,
+        scoreAfter: 18,
+        scoreChange: 6,
+        depth: 18,
+        pv: ["h7e7", "h2e2"],
+        pvNotation: ["炮二平五", "炮8平5"],
+        category: "best",
+        thinkingTimeMs: 1250,
+        moveTimeMs: 3400
+      }
+    ]);
+
+    expect(updated?.analysis).toHaveLength(1);
+    expect(repository.loadGame(game.id)?.analysis?.[0]).toMatchObject({
+      category: "best",
+      depth: 18,
+      scoreBefore: 12,
+      scoreAfter: 18
+    });
+  });
 });
 
 function createPlayedGame() {

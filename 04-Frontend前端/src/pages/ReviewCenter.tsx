@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BatchAnalysisProgress, BatchAnalysisStatus } from "../ai/BatchAnalysis";
+import { parseUciMove, pvToChinese } from "../ai/PvNotation";
 import { ChessBoard } from "../components/ChessBoard";
 import { ReviewScoreCurve, createEvaluationCurvePoints } from "../components/ReviewScoreCurve";
 import { ReviewTrainingPanel } from "../components/ReviewTrainingPanel";
 import { XiangQiEngineAdapter, type BoardState } from "../engine/XiangQiEngineAdapter";
-import type { GameRecord } from "../game/GameRecord";
+import type { GameAnalysisCategory, GameRecord } from "../game/GameRecord";
 import { moveRecordToNotation } from "../game/MoveNotation";
 import {
   createReviewAnalysisSummary,
-  isReviewIssue,
+  getReviewCategory,
+  isProfessionalReviewIssue,
   sortReviewsByMove,
   type ReviewAnalysisSummary,
   type ReviewRecord,
@@ -49,18 +51,37 @@ export function ReviewCenter({
   onCancelBatch
 }: ReviewCenterProps) {
   const [selectedMoveNumber, setSelectedMoveNumber] = useState<number | null>(null);
+  const [variationPly, setVariationPly] = useState(0);
+  const [isVariationPlaying, setIsVariationPlaying] = useState(false);
   const reviewGames = useMemo(() => mergeReviewGames(games, sessions), [games, sessions]);
   const activeSession = sessions.find((session) => session.game.id === activeGameId) ?? null;
   const activeGame = reviewGames.find((game) => game.id === activeGameId) ?? activeSession?.game ?? reviewGames[0] ?? null;
   const activeReviews = useMemo(() => filterReviewsByGame(reviews, activeGame?.id ?? null), [reviews, activeGame?.id]);
-  const defaultMoveNumber = activeReviews.find((review) => isReviewIssue(review.severity))?.moveNumber ?? activeReviews[0]?.moveNumber ?? 0;
+  const defaultMoveNumber = activeReviews.find(isProfessionalReviewIssue)?.moveNumber ?? activeReviews[0]?.moveNumber ?? 0;
   const activeMoveNumber = selectedMoveNumber ?? defaultMoveNumber;
   const selectedReview = activeReviews.find((review) => review.moveNumber === activeMoveNumber) ?? null;
   const selectedMoveAnalysis = activeGame?.moveAnalyses?.find((analysis) => analysis.moveNumber === activeMoveNumber) ?? null;
   const timelineSteps = useMemo(() => createTimelineSteps(activeGame, activeReviews), [activeGame, activeReviews]);
-  const issueReviews = activeReviews.filter((review) => isReviewIssue(review.severity));
+  const issueReviews = activeReviews.filter(isProfessionalReviewIssue);
   const summary = activeSession?.analysisSummary ?? createReviewAnalysisSummary(activeReviews);
-  const previewBoardState = useMemo(() => createPreviewBoardState(activeGame, activeMoveNumber), [activeGame, activeMoveNumber]);
+  const variationMoves = selectedReview?.principalVariation ?? [];
+  const variationNotation = selectedReview?.principalVariationNotation.length
+    ? selectedReview.principalVariationNotation
+    : selectedReview
+      ? pvToChinese(variationMoves, selectedReview.fen)
+      : [];
+  const previewBoardState = useMemo(
+    () => selectedReview
+      ? createVariationBoardState(selectedReview.fen, variationMoves, variationPly)
+      : createPreviewBoardState(activeGame, activeMoveNumber),
+    [activeGame, activeMoveNumber, selectedReview, variationMoves, variationPly]
+  );
+  const previewLastMove = selectedReview
+    ? previewBoardState?.history[previewBoardState.history.length - 1] ?? null
+    : activeMoveNumber > 0
+      ? activeGame?.moves[activeMoveNumber - 1] ?? null
+      : null;
+  const recommendedMove = selectedReview && variationPly === 0 ? parseUciMove(selectedReview.bestMove) : null;
   const totalMoves = activeGame?.moves.length ?? 0;
 
   useEffect(() => {
@@ -73,17 +94,42 @@ export function ReviewCenter({
     setSelectedMoveNumber(null);
   }, [activeGame?.id]);
 
+  useEffect(() => {
+    setVariationPly(0);
+    setIsVariationPlaying(false);
+  }, [activeGame?.id, activeMoveNumber]);
+
+  useEffect(() => {
+    if (!isVariationPlaying) {
+      return;
+    }
+
+    if (variationPly >= variationMoves.length) {
+      setIsVariationPlaying(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => setVariationPly((ply) => ply + 1), 850);
+    return () => window.clearTimeout(timer);
+  }, [isVariationPlaying, variationMoves.length, variationPly]);
+
+  function selectReviewMove(moveNumber: number) {
+    setSelectedMoveNumber(moveNumber);
+    setVariationPly(0);
+    setIsVariationPlaying(false);
+  }
+
   return (
     <section className="review-center professional-review">
       <div className="review-command-strip panel">
         <div>
           <span className="eyebrow">Professional AI Review</span>
           <h2>专业AI复盘中心</h2>
-          <p>面向职业复盘流程：持久化复盘记录、六级着法评价、评分曲线、最佳着法和可导出报告。</p>
+          <p>逐局面调用 Pikafish，持久化七级着法评价、红黑优势曲线、关键节点与推荐变化。</p>
         </div>
         <div className="review-task-actions">
           <button type="button" onClick={() => activeGame && onAnalyzeGame(activeGame)} disabled={!activeGame || batchStatus === "running" || batchStatus === "paused"}>
-            开始复盘
+            {activeReviews.length > 0 ? "继续分析" : "开始复盘"}
           </button>
           <button type="button" onClick={onPauseBatch} disabled={batchStatus !== "running"}>
             暂停
@@ -177,8 +223,10 @@ export function ReviewCenter({
                   board={previewBoardState.board}
                   currentPlayer={previewBoardState.currentPlayer}
                   legalMoves={[]}
+                  recommendedMove={recommendedMove}
+                  isAiThinking={batchStatus === "running"}
                   selectedPosition={null}
-                  lastMove={activeMoveNumber > 0 ? activeGame?.moves[activeMoveNumber - 1] ?? null : null}
+                  lastMove={previewLastMove}
                   showCoordinates={false}
                   onPointClick={() => undefined}
                 />
@@ -186,6 +234,32 @@ export function ReviewCenter({
             ) : (
               <div className="library-empty">选择棋谱后显示复盘棋盘。</div>
             )}
+
+            {selectedReview && variationMoves.length > 0 ? (
+              <div className="review-variation-controls">
+                <div>
+                  <span>推荐变化</span>
+                  <strong>{variationPly} / {variationMoves.length}</strong>
+                </div>
+                <button type="button" title="回到变化起点" onClick={() => setVariationPly(0)} disabled={variationPly === 0}>|◀</button>
+                <button type="button" title="后退一着" onClick={() => setVariationPly((ply) => Math.max(0, ply - 1))} disabled={variationPly === 0}>◀</button>
+                <button
+                  type="button"
+                  title={isVariationPlaying ? "暂停变化" : "播放变化"}
+                  onClick={() => setIsVariationPlaying((playing) => !playing)}
+                >
+                  {isVariationPlaying ? "暂停" : "播放"}
+                </button>
+                <button
+                  type="button"
+                  title="前进一着"
+                  onClick={() => setVariationPly((ply) => Math.min(variationMoves.length, ply + 1))}
+                  disabled={variationPly >= variationMoves.length}
+                >
+                  ▶
+                </button>
+              </div>
+            ) : null}
           </section>
 
           <section className="review-curve-panel panel">
@@ -198,7 +272,7 @@ export function ReviewCenter({
             </div>
 
             <div className="review-navigation">
-              <button type="button" onClick={() => setSelectedMoveNumber(Math.max(0, activeMoveNumber - 1))} disabled={activeMoveNumber <= 0}>
+              <button type="button" onClick={() => selectReviewMove(Math.max(0, activeMoveNumber - 1))} disabled={activeMoveNumber <= 0}>
                 后退一步
               </button>
               <input
@@ -206,16 +280,16 @@ export function ReviewCenter({
                 min={0}
                 max={totalMoves}
                 value={Math.min(activeMoveNumber, totalMoves)}
-                onChange={(event) => setSelectedMoveNumber(Number(event.target.value))}
+                onChange={(event) => selectReviewMove(Number(event.target.value))}
                 disabled={totalMoves === 0}
                 aria-label="跳转任意回合"
               />
-              <button type="button" onClick={() => setSelectedMoveNumber(Math.min(totalMoves, activeMoveNumber + 1))} disabled={activeMoveNumber >= totalMoves}>
+              <button type="button" onClick={() => selectReviewMove(Math.min(totalMoves, activeMoveNumber + 1))} disabled={activeMoveNumber >= totalMoves}>
                 前进一步
               </button>
               <select
                 value={Math.min(activeMoveNumber, totalMoves)}
-                onChange={(event) => setSelectedMoveNumber(Number(event.target.value))}
+                onChange={(event) => selectReviewMove(Number(event.target.value))}
                 disabled={totalMoves === 0}
               >
                 <option value={0}>初始局面</option>
@@ -231,7 +305,7 @@ export function ReviewCenter({
               <ReviewScoreCurve
                 reviews={activeReviews}
                 selectedMoveNumber={activeMoveNumber || null}
-                onSelectMove={setSelectedMoveNumber}
+                onSelectMove={selectReviewMove}
               />
             </div>
 
@@ -243,13 +317,19 @@ export function ReviewCenter({
                   <button
                     key={step.moveNumber}
                     type="button"
-                    className={`review-step ${step.review?.severity ?? "good"} ${activeMoveNumber === step.moveNumber ? "active" : ""}`}
-                    onClick={() => setSelectedMoveNumber(step.moveNumber)}
+                    className={`review-step ${step.review ? getReviewCategory(step.review) : "good"} ${activeMoveNumber === step.moveNumber ? "active" : ""}`}
+                    onClick={() => selectReviewMove(step.moveNumber)}
                   >
                     <span>{step.moveNumber}</span>
                     <strong>{step.notation}</strong>
-                    <em>{step.review ? reviewSeverityLabel(step.review.severity) : step.analysis?.evaluation ?? "待评价"}</em>
-                    <small>{step.review ? formatEvaluationChange(step.review) : step.analysis?.depth ? `Depth ${step.analysis.depth}` : "暂无AI评价"}</small>
+                    <em>{step.review ? reviewCategoryLabel(getReviewCategory(step.review)) : step.analysis?.evaluation ?? "待评价"}</em>
+                    <small>
+                      {step.review
+                        ? `${formatEvaluationChange(step.review)} · D${step.review.depth ?? "-"} · ${formatMoveDuration(step.review.moveTimeMs)}`
+                        : step.analysis?.depth
+                          ? `Depth ${step.analysis.depth}`
+                          : "暂无AI评价"}
+                    </small>
                   </button>
                 ))
               )}
@@ -269,17 +349,29 @@ export function ReviewCenter({
                 <h3>第 {selectedReview.moveNumber} 步：{selectedReview.userMove}</h3>
                 <div className="review-detail-facts">
                   <span>等级</span>
-                  <strong>{reviewSeverityLabel(selectedReview.severity)}</strong>
-                  <span>最佳着法</span>
-                  <strong>{selectedReview.bestMove}</strong>
-                  <span>AI评分</span>
-                  <strong>{selectedReview.evaluationAfter}</strong>
-                  <span>评价变化</span>
+                  <strong>{reviewCategoryLabel(getReviewCategory(selectedReview))}</strong>
+                  <span>原走法</span>
+                  <strong>{selectedReview.userMove}</strong>
+                  <span>AI推荐</span>
+                  <strong>{selectedReview.bestMoveNotation}</strong>
+                  <span>分差变化</span>
                   <strong>{formatEvaluationChange(selectedReview)}</strong>
-                  <span>局面FEN</span>
-                  <code title={selectedReview.fen}>{selectedReview.fen}</code>
+                  <span>搜索深度</span>
+                  <strong>Depth {selectedReview.depth ?? "-"}</strong>
+                  <span>回合时间</span>
+                  <strong>{formatMoveDuration(selectedReview.moveTimeMs)}</strong>
+                  <span>PV变化</span>
+                  <code title={variationNotation.join(" ")}>{variationNotation.join(" ") || "暂无"}</code>
                 </div>
                 <p>{selectedReview.explanation}</p>
+                <button
+                  type="button"
+                  className="review-continue-analysis"
+                  onClick={() => activeGame && onAnalyzeGame(activeGame)}
+                  disabled={!activeGame || batchStatus === "running" || batchStatus === "paused"}
+                >
+                  继续分析
+                </button>
               </>
             ) : selectedMoveAnalysis ? (
               <>
@@ -309,10 +401,10 @@ export function ReviewCenter({
             ) : (
               <div className="review-issue-list">
                 {issueReviews.map((review) => (
-                  <button key={review.id} type="button" onClick={() => setSelectedMoveNumber(review.moveNumber)}>
+                  <button key={review.id} type="button" onClick={() => selectReviewMove(review.moveNumber)}>
                     <span>第 {review.moveNumber} 步</span>
                     <strong>{review.userMove}</strong>
-                    <em>{reviewSeverityLabel(review.severity)}</em>
+                    <em>{reviewCategoryLabel(getReviewCategory(review))}</em>
                   </button>
                 ))}
               </div>
@@ -330,15 +422,15 @@ function ReviewSummaryGrid({ summary }: { summary: ReviewAnalysisSummary }) {
   return (
     <div className="review-summary-grid compact">
       <div className="metric-card">
-        <span>Best</span>
+        <span>最佳着</span>
         <strong>{summary.best}</strong>
       </div>
       <div className="metric-card">
-        <span>Excellent</span>
+        <span>优秀</span>
         <strong>{summary.excellent}</strong>
       </div>
       <div className="metric-card">
-        <span>Good</span>
+        <span>正常</span>
         <strong>{summary.good}</strong>
       </div>
       <div className="metric-card">
@@ -354,8 +446,12 @@ function ReviewSummaryGrid({ summary }: { summary: ReviewAnalysisSummary }) {
         <strong>{summary.mistake}</strong>
       </div>
       <div className="metric-card">
-        <span>漏着</span>
+        <span>严重错误</span>
         <strong>{summary.blunder}</strong>
+      </div>
+      <div className="metric-card critical">
+        <span>致命错误</span>
+        <strong>{summary.critical ?? 0}</strong>
       </div>
       <div className="metric-card">
         <span>平均损失</span>
@@ -402,11 +498,39 @@ export function reviewSeverityLabel(severity: ReviewSeverity): string {
   return labels[severity];
 }
 
+export function reviewCategoryLabel(category: GameAnalysisCategory): string {
+  const labels: Record<GameAnalysisCategory, string> = {
+    best: "最佳着",
+    excellent: "优秀",
+    good: "正常",
+    inaccuracy: "疑问",
+    mistake: "错误",
+    blunder: "严重错误",
+    critical: "致命错误"
+  };
+
+  return labels[category];
+}
+
 export function formatEvaluationChange(review: ReviewRecord): string {
   const delta = review.evaluationAfter - review.evaluationBefore;
   const sign = delta > 0 ? "+" : "";
 
   return `${review.evaluationBefore} → ${review.evaluationAfter} (${sign}${delta})`;
+}
+
+export function formatMoveDuration(milliseconds: number): string {
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
+    return "--";
+  }
+
+  if (milliseconds < 60_000) {
+    return `${(milliseconds / 1000).toFixed(1)}s`;
+  }
+
+  const minutes = Math.floor(milliseconds / 60_000);
+  const seconds = Math.floor((milliseconds % 60_000) / 1000);
+  return `${minutes}m ${seconds}s`;
 }
 
 export { createEvaluationCurvePoints };
@@ -466,5 +590,30 @@ function createPreviewBoardState(game: GameRecord | null, moveNumber: number): B
     } catch {
       return null;
     }
+  }
+}
+
+export function createVariationBoardState(fen: string, principalVariation: string[], ply: number): BoardState | null {
+  try {
+    const engine = new XiangQiEngineAdapter(fen);
+    const movesToPlay = principalVariation.slice(0, Math.max(0, ply));
+
+    for (const move of movesToPlay) {
+      const parsedMove = parseUciMove(move);
+
+      if (!parsedMove) {
+        break;
+      }
+
+      const result = engine.makeMove(parsedMove.from, parsedMove.to);
+
+      if (!result.success) {
+        break;
+      }
+    }
+
+    return engine.getBoardState();
+  } catch {
+    return null;
   }
 }

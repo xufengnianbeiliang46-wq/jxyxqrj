@@ -107,13 +107,31 @@ export function ChessBoard({
             onClick={(event) => handlePieceClick(position, piece!, event)}
             aria-label={`${piece!.color === "red" ? "红方" : "黑方"}${pieceTypeLabel(piece!.type)}${piece!.id}`}
           >
-            <span className="piece-code">{piece!.id}</span>
+            <span className="piece-code" title={piece!.id}>{formatPieceCode(piece!)}</span>
             <span className="piece-name">{pieceTypeLabel(piece!.type)}</span>
           </button>
         ))}
       </div>
     </div>
   );
+}
+
+export function formatPieceCode(piece: Piece): string {
+  if (/^[rb]-[a-z]\d+$/.test(piece.id)) {
+    return piece.id;
+  }
+
+  const typeCodes: Record<Piece["type"], string> = {
+    king: "k",
+    advisor: "a",
+    bishop: "b",
+    knight: "n",
+    rook: "r",
+    cannon: "c",
+    pawn: "p"
+  };
+  const sequence = /(?:^|[-_])(\d+)$/.exec(piece.id)?.[1] ?? "";
+  return `${piece.color === "red" ? "r" : "b"}-${typeCodes[piece.type]}${sequence}`;
 }
 
 function CoordinateLayer() {

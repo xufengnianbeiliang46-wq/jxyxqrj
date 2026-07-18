@@ -1,16 +1,24 @@
 import type { KeyboardEvent } from "react";
-import { sortReviewsByMove, type ReviewRecord } from "../review/ReviewRecord";
+import type { GameAnalysisCategory } from "../game/GameRecord";
+import { getReviewCategory, sortReviewsByMove, type ReviewRecord } from "../review/ReviewRecord";
 
 export interface ReviewCurvePoint {
   moveNumber: number;
   evaluation: number;
-  severity: ReviewRecord["severity"];
+  category: GameAnalysisCategory;
   x: number;
   y: number;
 }
 
+export interface ReviewCurveSegment {
+  from: ReviewCurvePoint;
+  to: ReviewCurvePoint;
+  advantage: "red" | "black";
+}
+
 export interface ReviewCurveModel {
   points: ReviewCurvePoint[];
+  segments: ReviewCurveSegment[];
   polyline: string;
   baselineY: number;
   minEvaluation: number;
@@ -38,25 +46,45 @@ export function ReviewScoreCurve({ reviews, selectedMoveNumber, onSelectMove }: 
   }
 
   return (
-    <svg viewBox="0 0 100 44" role="img" aria-label="AI评分曲线">
-      <line x1="0" y1={model.baselineY} x2="100" y2={model.baselineY} />
-      <polyline points={model.polyline} />
-      {model.points.map((point) => (
-        <circle
-          key={point.moveNumber}
-          role="button"
-          tabIndex={0}
-          className={`curve-node ${point.severity} ${point.moveNumber === selectedMoveNumber ? "active" : ""}`}
-          cx={point.x}
-          cy={point.y}
-          r={point.moveNumber === selectedMoveNumber ? 2.6 : 2}
-          onClick={() => onSelectMove(point.moveNumber)}
-          onKeyDown={(event) => handleNodeKeyDown(event, point.moveNumber)}
-        >
-          <title>{`第 ${point.moveNumber} 步，评分 ${point.evaluation}`}</title>
-        </circle>
-      ))}
-    </svg>
+    <div className="review-score-curve">
+      <div className="review-curve-legend" aria-hidden="true">
+        <span className="red">红方优势</span>
+        <span className="black">黑方优势</span>
+        <span className="best">最佳着</span>
+        <span className="issue">错误节点</span>
+      </div>
+      <svg viewBox="0 0 100 44" role="img" aria-label="红黑双方AI评分曲线">
+        <text x="1" y="5">红优</text>
+        <text x="1" y="42">黑优</text>
+        <line className="curve-baseline" x1="0" y1={model.baselineY} x2="100" y2={model.baselineY} />
+        <polyline className="curve-shadow" points={model.polyline} />
+        {model.segments.map((segment) => (
+          <line
+            key={`${segment.from.moveNumber}-${segment.to.moveNumber}`}
+            className={`curve-segment ${segment.advantage}`}
+            x1={segment.from.x}
+            y1={segment.from.y}
+            x2={segment.to.x}
+            y2={segment.to.y}
+          />
+        ))}
+        {model.points.map((point) => (
+          <circle
+            key={point.moveNumber}
+            role="button"
+            tabIndex={0}
+            className={`curve-node ${point.category} ${point.moveNumber === selectedMoveNumber ? "active" : ""}`}
+            cx={point.x}
+            cy={point.y}
+            r={point.moveNumber === selectedMoveNumber ? 2.6 : 2}
+            onClick={() => onSelectMove(point.moveNumber)}
+            onKeyDown={(event) => handleNodeKeyDown(event, point.moveNumber)}
+          >
+            <title>{`第 ${point.moveNumber} 步，评分 ${point.evaluation}`}</title>
+          </circle>
+        ))}
+      </svg>
+    </div>
   );
 }
 
@@ -77,7 +105,7 @@ export function createEvaluationCurveModel(reviews: ReviewRecord[]): ReviewCurve
     return {
       moveNumber: review.moveNumber,
       evaluation: review.evaluationAfter,
-      severity: review.severity,
+      category: getReviewCategory(review),
       x,
       y
     };
@@ -85,6 +113,14 @@ export function createEvaluationCurveModel(reviews: ReviewRecord[]): ReviewCurve
 
   return {
     points,
+    segments: points.slice(1).map((point, index) => {
+      const from = points[index];
+      return {
+        from,
+        to: point,
+        advantage: (from.evaluation + point.evaluation) / 2 >= 0 ? "red" : "black"
+      };
+    }),
     polyline: points.map((point) => `${roundChartNumber(point.x)},${roundChartNumber(point.y)}`).join(" "),
     baselineY: scoreToY(0, minEvaluation, range),
     minEvaluation,

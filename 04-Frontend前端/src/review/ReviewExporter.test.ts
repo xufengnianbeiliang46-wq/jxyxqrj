@@ -12,7 +12,7 @@ describe("ReviewExporter", () => {
     expect(result.filename).toContain("jxy-review");
     expect(result.mimeType).toBe("application/json;charset=utf-8");
     expect(payload.schema).toBe("jxy-xiangqi-ai-review");
-    expect(payload.version).toBe("1.9");
+    expect(payload.version).toBe("2.9");
     expect(payload.session.analysisSummary.totalMoves).toBe(2);
   });
 

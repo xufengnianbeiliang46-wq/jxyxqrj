@@ -1,4 +1,4 @@
-import type { GameRecord } from "./GameRecord";
+import type { GameRecord, GameReviewAnalysis } from "./GameRecord";
 
 export interface GameStorage {
   getItem(key: string): string | null;
@@ -41,6 +41,22 @@ export class GameRepository {
     this.writeGames(this.listGames().filter((game) => game.id !== id));
   }
 
+  saveGameAnalysis(id: string, analysis: GameReviewAnalysis[]): GameRecord | null {
+    const games = this.listGames();
+    const game = games.find((item) => item.id === id);
+
+    if (!game) {
+      return null;
+    }
+
+    const updatedGame: GameRecord = {
+      ...game,
+      analysis: [...analysis]
+    };
+    this.writeGames([updatedGame, ...games.filter((item) => item.id !== id)]);
+    return updatedGame;
+  }
+
   private writeGames(games: GameRecord[]): void {
     this.storage.setItem(STORAGE_KEY, JSON.stringify(games));
   }
@@ -50,7 +66,8 @@ function normalizeGameRecord(game: GameRecord): GameRecord {
   return {
     ...game,
     startedAt: game.startedAt ?? game.createdAt,
-    moveAnalyses: game.moveAnalyses ?? []
+    moveAnalyses: game.moveAnalyses ?? [],
+    analysis: game.analysis ?? []
   };
 }
 

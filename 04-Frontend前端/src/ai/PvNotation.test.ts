@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseUciMove, uciMoveToChinese } from "./PvNotation";
+import { parseUciMove, positionsToUciMove, pvToChinese, uciMoveToChinese } from "./PvNotation";
 
 describe("PvNotation", () => {
   it("converts black cannon horizontal UCI move to Chinese notation", () => {
@@ -15,5 +15,10 @@ describe("PvNotation", () => {
       from: { x: 1, y: 7 },
       to: { x: 4, y: 7 }
     });
+  });
+
+  it("converts board positions and a legal PV without losing board context", () => {
+    expect(positionsToUciMove({ x: 7, y: 7 }, { x: 4, y: 7 })).toBe("h7e7");
+    expect(pvToChinese(["h7e7", "h2e2"])).toEqual(["炮二平五", "炮8平5"]);
   });
 });

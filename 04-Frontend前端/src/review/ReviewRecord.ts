@@ -1,4 +1,5 @@
-import type { GameRecord } from "../game/GameRecord";
+import type { Color } from "../engine/XiangQiEngineAdapter";
+import type { GameAnalysisCategory, GameRecord, GameReviewAnalysis } from "../game/GameRecord";
 
 export type ReviewSeverity = "best" | "excellent" | "good" | "inaccuracy" | "mistake" | "blunder";
 
@@ -13,6 +14,14 @@ export interface ReviewRecord {
   evaluationAfter: number;
   explanation: string;
   severity: ReviewSeverity;
+  category: GameAnalysisCategory;
+  mover: Color;
+  depth: number | null;
+  principalVariation: string[];
+  principalVariationNotation: string[];
+  bestMoveNotation: string;
+  thinkingTimeMs: number;
+  moveTimeMs: number;
 }
 
 export interface ReviewAnalysisSummary {
@@ -23,6 +32,7 @@ export interface ReviewAnalysisSummary {
   inaccuracy: number;
   mistake: number;
   blunder: number;
+  critical?: number;
   issueCount: number;
   averageLoss: number;
   startEvaluation: number;
@@ -52,12 +62,28 @@ export interface CreateReviewRecordInput {
   evaluationAfter: number;
   explanation: string;
   severity: ReviewSeverity;
+  category?: GameAnalysisCategory;
+  mover?: Color;
+  depth?: number | null;
+  principalVariation?: string[];
+  principalVariationNotation?: string[];
+  bestMoveNotation?: string;
+  thinkingTimeMs?: number;
+  moveTimeMs?: number;
 }
 
 export function createReviewRecord(input: CreateReviewRecordInput): ReviewRecord {
   return {
     id: `review-${input.gameId}-${input.moveNumber}`,
-    ...input
+    ...input,
+    category: input.category ?? severityToCategory(input.severity),
+    mover: input.mover ?? (input.moveNumber % 2 === 1 ? "red" : "black"),
+    depth: input.depth ?? null,
+    principalVariation: input.principalVariation ?? [],
+    principalVariationNotation: input.principalVariationNotation ?? [],
+    bestMoveNotation: input.bestMoveNotation ?? input.bestMove,
+    thinkingTimeMs: input.thinkingTimeMs ?? 0,
+    moveTimeMs: input.moveTimeMs ?? 0
   };
 }
 
@@ -88,9 +114,11 @@ export function createReviewAnalysisSummary(
   let biggestSwing = 0;
 
   for (const review of sortedReviews) {
-    counts[review.severity] += 1;
+    counts[getReviewCategory(review)] += 1;
     const delta = review.evaluationAfter - review.evaluationBefore;
-    const loss = review.severity === "best" || review.severity === "excellent" || review.severity === "good" ? 0 : Math.abs(delta);
+    const category = getReviewCategory(review);
+    const moverDelta = review.mover === "red" ? delta : -delta;
+    const loss = category === "best" || category === "excellent" || category === "good" ? 0 : Math.max(0, -moverDelta);
     totalLoss += loss;
     biggestSwing = Math.max(biggestSwing, Math.abs(delta));
   }
@@ -101,7 +129,7 @@ export function createReviewAnalysisSummary(
   return {
     totalMoves: sortedReviews.length,
     ...counts,
-    issueCount: counts.inaccuracy + counts.mistake + counts.blunder,
+    issueCount: counts.inaccuracy + counts.mistake + counts.blunder + counts.critical,
     averageLoss: sortedReviews.length > 0 ? Math.round(totalLoss / sortedReviews.length) : 0,
     startEvaluation,
     finalEvaluation,
@@ -113,6 +141,18 @@ export function createReviewAnalysisSummary(
 }
 
 export function classifyReviewSeverity(deltaFromMoverPerspective: number): ReviewSeverity {
+  const category = classifyReviewCategory(deltaFromMoverPerspective);
+  return category === "critical" ? "blunder" : category;
+}
+
+export function classifyReviewCategory(
+  deltaFromMoverPerspective: number,
+  isEngineBestMove = false
+): GameAnalysisCategory {
+  if (isEngineBestMove) {
+    return "best";
+  }
+
   if (deltaFromMoverPerspective >= 120) {
     return "best";
   }
@@ -133,24 +173,64 @@ export function classifyReviewSeverity(deltaFromMoverPerspective: number): Revie
     return "mistake";
   }
 
-  return "blunder";
+  if (deltaFromMoverPerspective >= -500) {
+    return "blunder";
+  }
+
+  return "critical";
 }
 
 export function isReviewIssue(severity: ReviewSeverity): boolean {
   return severity === "inaccuracy" || severity === "mistake" || severity === "blunder";
 }
 
+export function isProfessionalReviewIssue(review: Pick<ReviewRecord, "severity" | "category">): boolean {
+  const category = getReviewCategory(review);
+  return category === "inaccuracy" || category === "mistake" || category === "blunder" || category === "critical";
+}
+
+export function getReviewCategory(review: Pick<ReviewRecord, "severity" | "category">): GameAnalysisCategory {
+  return review.category ?? severityToCategory(review.severity);
+}
+
+export function reviewSeverityFromCategory(category: GameAnalysisCategory): ReviewSeverity {
+  return category === "critical" ? "blunder" : category;
+}
+
+export function reviewsToGameAnalysis(reviews: ReviewRecord[]): GameReviewAnalysis[] {
+  return sortReviewsByMove(reviews).map((review) => ({
+    moveNumber: review.moveNumber,
+    move: review.userMove,
+    bestMove: review.bestMove,
+    bestMoveNotation: review.bestMoveNotation,
+    scoreBefore: review.evaluationBefore,
+    scoreAfter: review.evaluationAfter,
+    scoreChange: review.evaluationAfter - review.evaluationBefore,
+    depth: review.depth,
+    pv: [...review.principalVariation],
+    pvNotation: [...review.principalVariationNotation],
+    category: getReviewCategory(review),
+    thinkingTimeMs: review.thinkingTimeMs,
+    moveTimeMs: review.moveTimeMs
+  }));
+}
+
 export function sortReviewsByMove(reviews: ReviewRecord[]): ReviewRecord[] {
   return [...reviews].sort((a, b) => a.moveNumber - b.moveNumber);
 }
 
-function createEmptySeverityCounts(): Record<ReviewSeverity, number> {
+function createEmptySeverityCounts(): Record<GameAnalysisCategory, number> {
   return {
     best: 0,
     excellent: 0,
     good: 0,
     inaccuracy: 0,
     mistake: 0,
-    blunder: 0
+    blunder: 0,
+    critical: 0
   };
+}
+
+function severityToCategory(severity: ReviewSeverity): GameAnalysisCategory {
+  return severity;
 }

@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { XiangQiEngineAdapter } from "../engine/XiangQiEngineAdapter";
 import type { GameRecord } from "../game/GameRecord";
 import { createReviewRecord } from "../review/ReviewRecord";
 import {
   batchStatusLabel,
+  createVariationBoardState,
   createEvaluationCurvePoints,
   filterReviewsByGame,
   formatEvaluationChange,
+  formatMoveDuration,
   mergeReviewGames,
+  reviewCategoryLabel,
   reviewSeverityLabel
 } from "./ReviewCenter";
 
@@ -56,7 +60,9 @@ describe("ReviewCenter helpers", () => {
     expect(reviewSeverityLabel("excellent")).toBe("优秀");
     expect(reviewSeverityLabel("blunder")).toBe("严重失误");
     expect(reviewSeverityLabel("mistake")).toBe("错着");
+    expect(reviewCategoryLabel("critical")).toBe("致命错误");
     expect(formatEvaluationChange(reviews[1])).toBe("12 → -240 (-252)");
+    expect(formatMoveDuration(3500)).toBe("3.5s");
   });
 
   it("creates a compact evaluation curve from review scores", () => {
@@ -104,6 +110,15 @@ describe("ReviewCenter helpers", () => {
     expect(batchStatusLabel("cancelled")).toBe("已取消");
     expect(batchStatusLabel("completed")).toBe("完成");
     expect(batchStatusLabel("failed")).toBe("错误");
+  });
+
+  it("plays a principal variation from the selected pre-move FEN", () => {
+    const fen = new XiangQiEngineAdapter().getBoardState().fen;
+    const state = createVariationBoardState(fen, ["h7e7", "h2e2"], 2);
+
+    expect(state?.history).toHaveLength(2);
+    expect(state?.history[0].from).toEqual({ x: 7, y: 7 });
+    expect(state?.history[1].from).toEqual({ x: 7, y: 2 });
   });
 });
 

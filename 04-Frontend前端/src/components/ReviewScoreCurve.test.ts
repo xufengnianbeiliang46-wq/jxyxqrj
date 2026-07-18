@@ -32,8 +32,11 @@ describe("ReviewScoreCurve helpers", () => {
     const model = createEvaluationCurveModel(reviews);
 
     expect(model?.points.map((point) => point.moveNumber)).toEqual([1, 2]);
-    expect(model?.points[0]).toMatchObject({ evaluation: 100, severity: "best", x: 0 });
-    expect(model?.points[1]).toMatchObject({ evaluation: -200, severity: "mistake", x: 100 });
+    expect(model?.points[0]).toMatchObject({ evaluation: 100, category: "best", x: 0 });
+    expect(model?.points[1]).toMatchObject({ evaluation: -200, category: "mistake", x: 100 });
+    expect(model?.segments).toEqual([
+      expect.objectContaining({ advantage: "black" })
+    ]);
     expect(createEvaluationCurvePoints(reviews)).toBe(model?.polyline);
   });
 

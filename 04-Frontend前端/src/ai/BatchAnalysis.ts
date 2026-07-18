@@ -1,8 +1,14 @@
-import type { GameRecord } from "../game/GameRecord";
+import type { GameAnalysisCategory, GameRecord } from "../game/GameRecord";
 import { moveRecordToNotation } from "../game/MoveNotation";
-import { classifyReviewSeverity, createReviewRecord, type ReviewRecord, type ReviewSeverity } from "../review/ReviewRecord";
+import {
+  classifyReviewCategory,
+  createReviewRecord,
+  reviewSeverityFromCategory,
+  type ReviewRecord
+} from "../review/ReviewRecord";
 import { AnalysisCache } from "./AnalysisCache";
 import type { EngineAdapter, EngineAnalysisRequest, EngineAnalysisResult } from "./EngineAdapter";
+import { positionsToUciMove, pvToChinese, uciMoveToChinese } from "./PvNotation";
 
 export type BatchAnalysisStatus = "idle" | "running" | "paused" | "cancelled" | "completed" | "failed";
 
@@ -43,9 +49,23 @@ export class BatchAnalysis {
     this.status = "running";
     this.cancelRequested = false;
     const reviews: ReviewRecord[] = [];
-    let previousEvaluation = 0;
 
     this.emit(onProgress, game, 0, reviews, null);
+
+    if (game.moves.length === 0) {
+      this.status = "completed";
+      this.emit(onProgress, game, 0, reviews, null);
+      return reviews;
+    }
+
+    let beforeFen = game.moves[0]?.fenBefore ?? game.initialFen;
+    let beforeAnalysis: EngineAnalysisResult;
+
+    try {
+      beforeAnalysis = await this.analyzeFen(beforeFen, options);
+    } catch (error) {
+      return this.handleAnalysisError(error, game, 0, reviews, onProgress);
+    }
 
     for (let index = 0; index < game.moves.length; index += 1) {
       await this.waitIfPaused();
@@ -57,36 +77,14 @@ export class BatchAnalysis {
       }
 
       const move = game.moves[index];
-      const abortController = new AbortController();
-      this.activeAbortController = abortController;
-      const request: EngineAnalysisRequest = {
-        fen: move.fenBefore ?? game.initialFen,
-        depth: options.depth,
-        moveTimeMs: options.moveTimeMs,
-        threads: options.threads,
-        hash: options.hash,
-        multiPV: options.multiPV,
-        signal: abortController.signal
-      };
-      let analysis: EngineAnalysisResult;
+      const afterFen = resolveAfterFen(game, index, beforeFen);
+      let afterAnalysis: EngineAnalysisResult;
 
       try {
-        analysis = await this.getOrAnalyze(request);
+        afterAnalysis = await this.analyzeFen(afterFen, options);
       } catch (error) {
-        this.activeAbortController = null;
-
-        if (this.cancelRequested) {
-          this.status = "cancelled";
-          this.emit(onProgress, game, index, reviews, lastReview(reviews));
-          return reviews;
-        }
-
-        this.status = "failed";
-        this.emit(onProgress, game, index, reviews, lastReview(reviews));
-        throw error;
+        return this.handleAnalysisError(error, game, index, reviews, onProgress);
       }
-
-      this.activeAbortController = null;
 
       if (this.cancelRequested) {
         this.status = "cancelled";
@@ -94,25 +92,40 @@ export class BatchAnalysis {
         return reviews;
       }
 
-      const evaluationAfter = scoreToCentipawns(analysis) ?? previousEvaluation;
-      const evaluationDelta = evaluationAfter - previousEvaluation;
+      const evaluationBefore = scoreToRedPerspective(beforeAnalysis, beforeFen) ?? 0;
+      const evaluationAfter = scoreToRedPerspective(afterAnalysis, afterFen) ?? evaluationBefore;
+      const evaluationDelta = evaluationAfter - evaluationBefore;
       const moverPerspectiveDelta = move.piece.color === "red" ? evaluationDelta : -evaluationDelta;
-      const severity = classifyEvaluationDelta(moverPerspectiveDelta);
+      const actualUciMove = positionsToUciMove(move.from, move.to);
+      const isEngineBestMove = normalizeUciMove(beforeAnalysis.bestMove) === actualUciMove;
+      const category = classifyEvaluationDelta(moverPerspectiveDelta, isEngineBestMove);
+      const bestMove = beforeAnalysis.bestMove ?? "等待AI";
+      const bestMoveNotation = beforeAnalysis.bestMove ? uciMoveToChinese(beforeAnalysis.bestMove, beforeFen) : bestMove;
+      const principalVariation = beforeAnalysis.principalVariation;
       const review = createReviewRecord({
         gameId: game.id,
         moveNumber: index + 1,
-        fen: request.fen,
+        fen: beforeFen,
         userMove: moveRecordToNotation(move),
-        bestMove: analysis.bestMove ?? "等待AI",
-        evaluationBefore: previousEvaluation,
+        bestMove,
+        bestMoveNotation,
+        evaluationBefore,
         evaluationAfter,
-        explanation: createBatchExplanation(analysis, severity),
-        severity
+        explanation: createBatchExplanation(beforeAnalysis, category, evaluationDelta, bestMoveNotation),
+        severity: reviewSeverityFromCategory(category),
+        category,
+        mover: move.piece.color,
+        depth: beforeAnalysis.depth,
+        principalVariation,
+        principalVariationNotation: pvToChinese(principalVariation, beforeFen),
+        thinkingTimeMs: beforeAnalysis.thinkingTimeMs,
+        moveTimeMs: calculateMoveTimeMs(game, index)
       });
 
       reviews.push(review);
-      previousEvaluation = evaluationAfter;
       this.emit(onProgress, game, index + 1, reviews, review);
+      beforeFen = afterFen;
+      beforeAnalysis = afterAnalysis;
     }
 
     this.status = "completed";
@@ -158,6 +171,45 @@ export class BatchAnalysis {
     return result;
   }
 
+  private async analyzeFen(fen: string, options: BatchAnalysisOptions): Promise<EngineAnalysisResult> {
+    const abortController = new AbortController();
+    this.activeAbortController = abortController;
+
+    try {
+      return await this.getOrAnalyze({
+        fen,
+        depth: options.depth,
+        moveTimeMs: options.moveTimeMs,
+        threads: options.threads,
+        hash: options.hash,
+        multiPV: options.multiPV,
+        signal: abortController.signal
+      });
+    } finally {
+      if (this.activeAbortController === abortController) {
+        this.activeAbortController = null;
+      }
+    }
+  }
+
+  private handleAnalysisError(
+    error: unknown,
+    game: GameRecord,
+    currentMove: number,
+    reviews: ReviewRecord[],
+    onProgress?: BatchAnalysisProgressHandler
+  ): ReviewRecord[] {
+    if (this.cancelRequested) {
+      this.status = "cancelled";
+      this.emit(onProgress, game, currentMove, reviews, lastReview(reviews));
+      return reviews;
+    }
+
+    this.status = "failed";
+    this.emit(onProgress, game, currentMove, reviews, lastReview(reviews));
+    throw error;
+  }
+
   private async waitIfPaused(): Promise<void> {
     if (this.status !== "paused") {
       return;
@@ -185,31 +237,62 @@ export class BatchAnalysis {
   }
 }
 
-export function classifyEvaluationDelta(delta: number): ReviewSeverity {
-  return classifyReviewSeverity(delta);
+export function classifyEvaluationDelta(delta: number, isEngineBestMove = false): GameAnalysisCategory {
+  return classifyReviewCategory(delta, isEngineBestMove);
 }
 
-function scoreToCentipawns(analysis: EngineAnalysisResult): number | null {
+export function scoreToRedPerspective(analysis: EngineAnalysisResult, fen: string): number | null {
   if (!analysis.score) {
     return null;
   }
 
-  if (analysis.score.type === "mate") {
-    return analysis.score.value > 0 ? 10000 : -10000;
-  }
+  const score = analysis.score.type === "mate"
+    ? analysis.score.value > 0 ? 10000 : -10000
+    : analysis.score.value;
+  const sideToMove = fen.trim().split(/\s+/)[1]?.toLowerCase();
 
-  return analysis.score.value;
+  return sideToMove === "b" || sideToMove === "black" ? -score : score;
 }
 
-function createBatchExplanation(analysis: EngineAnalysisResult, severity: ReviewSeverity): string {
+function createBatchExplanation(
+  analysis: EngineAnalysisResult,
+  category: GameAnalysisCategory,
+  scoreChange: number,
+  bestMoveNotation: string
+): string {
   const scoreText = analysis.evaluation ? `评分 ${analysis.evaluation}` : "暂无评分";
-  const bestMoveText = analysis.bestMove ? `最佳着法 ${analysis.bestMove}` : "暂无最佳着法";
+  const bestMoveText = analysis.bestMove ? `推荐 ${bestMoveNotation}` : "暂无最佳着法";
+  const changeText = `${scoreChange > 0 ? "+" : ""}${scoreChange}`;
 
-  if (severity === "good") {
-    return `Pikafish批量复盘：${scoreText}，${bestMoveText}，未发现明显问题。`;
+  if (category === "best" || category === "excellent" || category === "good") {
+    return `Pikafish逐局面复盘：${scoreText}，红方视角变化 ${changeText}，${bestMoveText}，该步保持了局面质量。`;
   }
 
-  return `Pikafish批量复盘：${scoreText}，${bestMoveText}，建议重点复核该步。`;
+  return `Pikafish逐局面复盘：${scoreText}，红方视角变化 ${changeText}，${bestMoveText}，建议重点复核该步及其后续变化。`;
+}
+
+function resolveAfterFen(game: GameRecord, index: number, beforeFen: string): string {
+  const move = game.moves[index];
+  return move.fenAfter
+    ?? game.moves[index + 1]?.fenBefore
+    ?? (index === game.moves.length - 1 ? game.currentFen : beforeFen);
+}
+
+function normalizeUciMove(move: string | null): string {
+  return move?.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+}
+
+function calculateMoveTimeMs(game: GameRecord, index: number): number {
+  const currentTimestamp = game.moves[index]?.timestamp;
+  const previousTimestamp = index === 0
+    ? Date.parse(game.startedAt ?? game.createdAt)
+    : game.moves[index - 1]?.timestamp;
+
+  if (!Number.isFinite(currentTimestamp) || !Number.isFinite(previousTimestamp) || currentTimestamp < previousTimestamp) {
+    return 0;
+  }
+
+  return Math.min(currentTimestamp - previousTimestamp, 24 * 60 * 60 * 1000);
 }
 
 function lastReview(reviews: ReviewRecord[]): ReviewRecord | null {

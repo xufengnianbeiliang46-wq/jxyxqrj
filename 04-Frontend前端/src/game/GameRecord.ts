@@ -3,6 +3,15 @@ import type { Color, MoveRecord } from "../engine/XiangQiEngineAdapter";
 
 export type GameResult = "ongoing" | "red-win" | "black-win" | "draw";
 
+export type GameAnalysisCategory =
+  | "best"
+  | "excellent"
+  | "good"
+  | "inaccuracy"
+  | "mistake"
+  | "blunder"
+  | "critical";
+
 export interface GameAILevel {
   label: string;
   depth: number;
@@ -29,6 +38,22 @@ export interface GameMoveAnalysis {
   createdAt: string;
 }
 
+export interface GameReviewAnalysis {
+  moveNumber: number;
+  move: string;
+  bestMove: string;
+  bestMoveNotation: string;
+  scoreBefore: number;
+  scoreAfter: number;
+  scoreChange: number;
+  depth: number | null;
+  pv: string[];
+  pvNotation: string[];
+  category: GameAnalysisCategory;
+  thinkingTimeMs: number;
+  moveTimeMs: number;
+}
+
 export interface GameRecord {
   id: string;
   createdAt: string;
@@ -42,6 +67,7 @@ export interface GameRecord {
   initialFen: string;
   moves: MoveRecord[];
   moveAnalyses?: GameMoveAnalysis[];
+  analysis?: GameReviewAnalysis[];
   result: GameResult;
   note: string;
 }
@@ -57,6 +83,7 @@ export interface CreateGameRecordInput {
   aiLevel?: GameAILevel;
   engineVersion?: string;
   moveAnalyses?: GameMoveAnalysis[];
+  analysis?: GameReviewAnalysis[];
   result?: GameResult;
   note?: string;
 }
@@ -75,6 +102,7 @@ export function createGameRecord(input: CreateGameRecordInput): GameRecord {
     initialFen: input.initialFen,
     moves: input.moves,
     moveAnalyses: input.moveAnalyses ?? [],
+    analysis: input.analysis ?? [],
     result: input.result ?? "ongoing",
     note: input.note ?? ""
   };
