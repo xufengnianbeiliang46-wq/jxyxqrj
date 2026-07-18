@@ -13,15 +13,18 @@ module.exports = {
     {
       from: join(projectRoot, "engines"),
       to: "engines",
-      filter: ["pikafish.exe"]
+      filter: ["pikafish.exe", "pikafish.nnue"]
     }
   ],
   win: {
-    target: "nsis"
+    target: "nsis",
+    icon: "assets/icon.ico"
   },
   nsis: {
     oneClick: false,
     perMachine: false,
-    allowToChangeInstallationDirectory: true
+    allowToChangeInstallationDirectory: true,
+    shortcutName: "jxy象棋AI",
+    uninstallDisplayName: "jxy象棋AI"
   }
 };

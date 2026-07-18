@@ -1,0 +1,23 @@
+{
+  "name": "jxy-xiangqi-desktop",
+  "version": "3.0.0",
+  "description": "jxy Xiangqi AI Windows desktop application",
+  "author": "jxy",
+  "private": true,
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "npm run build:renderer && npm run build:main && npm run copy:renderer",
+    "build:renderer": "npm --prefix ../04-Frontend前端 run build",
+    "build:main": "tsc -p tsconfig.json",
+    "copy:renderer": "node scripts/copy-renderer.cjs",
+    "pack:win": "electron-builder --win --config electron-builder.config.cjs",
+    "dist:win": "npm run build && npm run pack:win",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.7",
+    "electron": "^37.10.3",
+    "electron-builder": "^26.15.3",
+    "typescript": "^5.9.3"
+  }
+}
