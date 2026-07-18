@@ -7,12 +7,13 @@
   "main": "dist/main/main.js",
   "scripts": {
     "build": "npm run build:renderer && npm run build:main && npm run copy:renderer",
-    "build:renderer": "npm --prefix ../04-Frontend前端 run build",
-    "build:main": "tsc -p tsconfig.json",
-    "copy:renderer": "node scripts/copy-renderer.cjs",
-    "pack:win": "electron-builder --win --config electron-builder.config.cjs",
+    "build:renderer": "node scripts/run-utf8.cjs build:renderer",
+    "build:main": "node scripts/run-utf8.cjs build:main",
+    "copy:renderer": "node scripts/run-utf8.cjs copy:renderer",
+    "check:utf8": "node scripts/run-utf8.cjs check:utf8",
+    "pack:win": "node scripts/run-utf8.cjs pack:win",
     "dist:win": "npm run build && npm run pack:win",
-    "start": "electron ."
+    "start": "node scripts/run-utf8.cjs start"
   },
   "devDependencies": {
     "@types/node": "^22.7.7",
