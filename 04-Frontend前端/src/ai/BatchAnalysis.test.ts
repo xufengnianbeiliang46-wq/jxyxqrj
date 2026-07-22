@@ -25,8 +25,8 @@ describe("BatchAnalysis", () => {
     expect(reviews[0]).toMatchObject({
       moveNumber: 1,
       userMove: "炮二平五",
-      severity: "good",
-      category: "good",
+      severity: "best",
+      category: "best",
       evaluationBefore: 20,
       evaluationAfter: 10,
       depth: 18,

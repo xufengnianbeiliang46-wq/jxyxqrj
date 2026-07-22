@@ -54,8 +54,25 @@ describe("XiangQiEngineAdapter", () => {
     expect(undo.state.fen).toBe(before);
     expect(undo.state.history).toHaveLength(0);
   });
+
+  it("keeps board state FEN side-to-move synchronized with the current player", () => {
+    const adapter = new XiangQiEngineAdapter();
+    const redTurn = adapter.getBoardState();
+
+    expect(redTurn.currentPlayer).toBe("red");
+    expect(fenSide(redTurn.fen)).toBe("w");
+
+    const blackTurn = adapter.makeMove({ x: 7, y: 7 }, { x: 4, y: 7 }).state;
+
+    expect(blackTurn.currentPlayer).toBe("black");
+    expect(fenSide(blackTurn.fen)).toBe("b");
+  });
 });
 
 function hasTarget(moves: Array<{ to: { x: number; y: number } }>, x: number, y: number): boolean {
   return moves.some((move) => move.to.x === x && move.to.y === y);
+}
+
+function fenSide(fen: string): string {
+  return fen.trim().split(/\s+/)[1];
 }

@@ -55,7 +55,19 @@ export interface UciPrincipalVariation {
   moves: string[];
 }
 
+export interface UciBoardPosition {
+  x: number;
+  y: number;
+}
+
+export interface ParsedUciMove {
+  from: UciBoardPosition;
+  to: UciBoardPosition;
+}
+
 const defaultTimeoutMs = 15000;
+const fileLetters = "abcdefghi";
+export type PikafishFenSide = "w" | "b";
 
 export class PikafishEngine {
   private running = false;
@@ -100,6 +112,8 @@ export class PikafishEngine {
     const transport = this.requireTransport();
     const depth = options.depth ?? 16;
     const timeoutMs = options.timeoutMs ?? defaultTimeoutMs;
+    const analysisFen = normalizeFenSideToMove(fen);
+    logAnalysisSideSync(fen, analysisFen);
 
     throwIfAborted(options.signal);
     await this.start();
@@ -175,7 +189,7 @@ export class PikafishEngine {
         const sortedVariations = Array.from(variations.values()).sort((left, right) => left.rank - right.rank);
         const primaryVariation = sortedVariations[0];
         resolveAnalysis({
-          fen,
+          fen: analysisFen,
           bestMove,
           depth: primaryVariation?.depth ?? latestInfo.depth ?? null,
           score: primaryVariation?.score ?? latestInfo.score ?? null,
@@ -189,7 +203,7 @@ export class PikafishEngine {
         });
       });
 
-      void this.sendCommand(buildPositionCommand(fen))
+      void this.sendCommand(buildPositionCommand(analysisFen))
         .then(() => this.sendCommand(buildGoCommand(depth, options.moveTimeMs)))
         .catch((error) => {
           rejectAnalysis(error instanceof Error ? error : new Error("Pikafish分析失败"));
@@ -243,6 +257,37 @@ export function buildPositionCommand(fen: string): string {
   return `position fen ${fen}`;
 }
 
+export function normalizeFenSideToMove(fen: string): string {
+  const parts = fen.trim().split(/\s+/);
+
+  if (parts.length < 2) {
+    return fen;
+  }
+
+  const side = getFenSideToMove(fen);
+
+  if (!side) {
+    return fen;
+  }
+
+  parts[1] = side;
+  return parts.join(" ");
+}
+
+export function getFenSideToMove(fen: string): PikafishFenSide | null {
+  const side = readFenSideToken(fen);
+
+  if (side === "w" || side === "r" || side === "red") {
+    return "w";
+  }
+
+  if (side === "b" || side === "black") {
+    return "b";
+  }
+
+  return null;
+}
+
 export function buildGoDepthCommand(depth: number): string {
   return `go depth ${depth}`;
 }
@@ -254,6 +299,36 @@ export function buildGoCommand(depth: number, moveTimeMs?: number): string {
 export function parseBestMoveLine(line: string): string | null {
   const match = /^bestmove\s+(\S+)/.exec(line.trim());
   return match?.[1] ?? null;
+}
+
+export function parseUciMove(move: string): ParsedUciMove | null {
+  const match = /^([a-i])([0-9])([a-i])([0-9])/.exec(move.trim());
+
+  if (!match) {
+    return null;
+  }
+
+  return {
+    from: {
+      x: fileLetters.indexOf(match[1]),
+      y: uciRankToBoardRow(match[2])
+    },
+    to: {
+      x: fileLetters.indexOf(match[3]),
+      y: uciRankToBoardRow(match[4])
+    }
+  };
+}
+
+export function positionsToUciMove(from: UciBoardPosition, to: UciBoardPosition): string {
+  const fromFile = fileLetters[from.x];
+  const toFile = fileLetters[to.x];
+
+  if (!fromFile || !toFile || !isBoardRow(from.y) || !isBoardRow(to.y)) {
+    return "";
+  }
+
+  return `${fromFile}${boardRowToUciRank(from.y)}${toFile}${boardRowToUciRank(to.y)}`;
 }
 
 export function parseUciInfoLine(line: string): ParsedUciInfo {
@@ -304,6 +379,30 @@ export function formatUciScore(type: UciScore["type"], value: number): string {
 
 function now(): number {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function logAnalysisSideSync(inputFen: string, analysisFen: string): void {
+  console.info("[PikafishEngine] analyzePosition side sync", {
+    currentSide: readFenSideToken(inputFen) ?? "unknown",
+    fen: analysisFen,
+    expectedSide: getFenSideToMove(inputFen) ?? "unknown"
+  });
+}
+
+function readFenSideToken(fen: string): string | null {
+  return fen.trim().split(/\s+/)[1]?.toLowerCase() ?? null;
+}
+
+function uciRankToBoardRow(rank: string): number {
+  return 9 - Number.parseInt(rank, 10);
+}
+
+function boardRowToUciRank(row: number): number {
+  return 9 - row;
+}
+
+function isBoardRow(row: number): boolean {
+  return Number.isInteger(row) && row >= 0 && row <= 9;
 }
 
 function throwIfAborted(signal?: AbortSignal): void {

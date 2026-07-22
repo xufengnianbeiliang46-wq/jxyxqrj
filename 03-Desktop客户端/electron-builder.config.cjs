@@ -5,6 +5,7 @@ const projectRoot = join(__dirname, "..");
 module.exports = {
   appId: "com.jxy.xiangqi.ai",
   productName: "jxy象棋AI",
+  artifactName: "${productName} Setup ${version}.${ext}",
   directories: {
     output: "release"
   },
@@ -18,7 +19,8 @@ module.exports = {
   ],
   win: {
     target: "nsis",
-    icon: "assets/icon.ico"
+    icon: "assets/icon.ico",
+    signExecutable: false
   },
   nsis: {
     oneClick: false,

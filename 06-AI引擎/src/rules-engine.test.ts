@@ -87,6 +87,16 @@ describe("Chinese chess rules engine", () => {
 
     expect(serializeFEN(loaded)).toBe(fen);
   });
+
+  it("serializes red as w and black as b in FEN side-to-move", () => {
+    const board = Board.initial();
+
+    expect(fenSide(serializeFEN(board))).toBe("w");
+
+    board.applyMove({ from: { x: 7, y: 7 }, to: { x: 4, y: 7 } });
+
+    expect(fenSide(serializeFEN(board))).toBe("b");
+  });
 });
 
 function piece(color: Piece["color"], type: Piece["type"], id: string): Piece {
@@ -95,4 +105,8 @@ function piece(color: Piece["color"], type: Piece["type"], id: string): Piece {
 
 function hasMoveTo(moves: Array<{ to: Position }>, to: Position): boolean {
   return moves.some((move) => samePosition(move.to, to));
+}
+
+function fenSide(fen: string): string {
+  return fen.trim().split(/\s+/)[1];
 }

@@ -1,7 +1,10 @@
 import { XiangQiEngineAdapter, type Position } from "../engine/XiangQiEngineAdapter";
 import { moveRecordToNotation } from "../game/MoveNotation";
+import {
+  parseUciMove as parsePikafishUciMove,
+  positionsToUciMove as boardPositionsToUciMove
+} from "./PikafishEngine";
 
-const fileLetters = "abcdefghi";
 const chineseNumbers = ["一", "二", "三", "四", "五", "六", "七", "八", "九"];
 const pieceNames: Record<string, string> = {
   k: "将",
@@ -67,33 +70,11 @@ export function pvToChinese(moves: string[], fen = new XiangQiEngineAdapter().ge
 }
 
 export function positionsToUciMove(from: Position, to: Position): string {
-  const fromFile = fileLetters[from.x];
-  const toFile = fileLetters[to.x];
-
-  if (!fromFile || !toFile || from.y < 0 || from.y > 9 || to.y < 0 || to.y > 9) {
-    return "";
-  }
-
-  return `${fromFile}${from.y}${toFile}${to.y}`;
+  return boardPositionsToUciMove(from, to);
 }
 
 export function parseUciMove(move: string): { from: { x: number; y: number }; to: { x: number; y: number } } | null {
-  const match = /^([a-i])([0-9])([a-i])([0-9])/.exec(move.trim());
-
-  if (!match) {
-    return null;
-  }
-
-  return {
-    from: {
-      x: fileLetters.indexOf(match[1]),
-      y: Number.parseInt(match[2], 10)
-    },
-    to: {
-      x: fileLetters.indexOf(match[3]),
-      y: Number.parseInt(match[4], 10)
-    }
-  };
+  return parsePikafishUciMove(move);
 }
 
 function findFenPiece(fen: string, x: number, y: number): string | null {

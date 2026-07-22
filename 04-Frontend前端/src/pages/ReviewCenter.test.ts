@@ -114,7 +114,7 @@ describe("ReviewCenter helpers", () => {
 
   it("plays a principal variation from the selected pre-move FEN", () => {
     const fen = new XiangQiEngineAdapter().getBoardState().fen;
-    const state = createVariationBoardState(fen, ["h7e7", "h2e2"], 2);
+    const state = createVariationBoardState(fen, ["h2e2", "h7e7"], 2);
 
     expect(state?.history).toHaveLength(2);
     expect(state?.history[0].from).toEqual({ x: 7, y: 7 });

@@ -1,6 +1,6 @@
 {
   "name": "jxy-xiangqi-frontend",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "jxy象棋AI React前端核心界面",
   "private": true,
   "type": "module",

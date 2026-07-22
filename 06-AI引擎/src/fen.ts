@@ -53,7 +53,7 @@ export function serializeFEN(board: Board): string {
     rows.push(row);
   }
 
-  return `${rows.join("/")} ${board.sideToMove === "red" ? "r" : "b"} - - 0 ${board.moveNumber}`;
+  return `${rows.join("/")} ${board.sideToMove === "red" ? "w" : "b"} - - 0 ${board.moveNumber}`;
 }
 
 export function loadFEN(fen: string): Board {

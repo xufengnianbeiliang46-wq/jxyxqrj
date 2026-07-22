@@ -51,7 +51,7 @@ import { TrainingRepository } from "./training/TrainingRepository";
 import { calculateTrainingStatistics } from "./training/TrainingTask";
 import type { PageKey } from "./types";
 
-const testAnalysisFen = "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR r - - 0 1";
+const testAnalysisFen = "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1";
 
 export default function App() {
   const engine = useMemo(() => new XiangQiEngineAdapter(), []);
@@ -1186,9 +1186,21 @@ export default function App() {
         )}
       </main>
 
-      <StatusBar message={statusMessage} currentMoveText={currentMoveText} />
+      <StatusBar
+        message={statusMessage}
+        currentMoveText={currentMoveText}
+        engineStatusText={formatStatusBarEngineState(engineRuntimeStatus)}
+      />
     </div>
   );
+}
+
+function formatStatusBarEngineState(status: EngineRuntimeStatus): string {
+  if (!status.installed) {
+    return "AI引擎未安装";
+  }
+
+  return status.running ? "Pikafish运行中" : "Pikafish已安装";
 }
 
 function getGameResult(boardState: BoardState): GameRecord["result"] {

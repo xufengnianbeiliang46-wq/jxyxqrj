@@ -1,6 +1,6 @@
 {
   "name": "jxy-xiangqi-rules-engine",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "jxy象棋软件中国象棋基础规则引擎",
   "private": true,
   "type": "module",
