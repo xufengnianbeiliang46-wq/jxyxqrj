@@ -1,5 +1,10 @@
 # jxy象棋AI
 
+![Version](https://img.shields.io/badge/version-v1.0.0-brightgreen)
+![Platform](https://img.shields.io/badge/platform-Windows-blue)
+![Engine](https://img.shields.io/badge/engine-Pikafish-orange)
+![License](https://img.shields.io/badge/license-GPL--3.0--or--later-lightgrey)
+
 面向职业棋手、象棋教练和高级爱好者的中国象棋 AI 分析工具。
 
 jxy象棋AI 是一个 Windows 桌面版专业象棋分析软件项目，核心目标是把真实 Pikafish 引擎、专业棋盘交互、AI 对弈、棋谱管理和复盘分析整合为一套可长期使用的职业训练与研究工具。项目采用模块化架构，后续可扩展到 Web、Android 和 iOS。
@@ -12,9 +17,33 @@ jxy象棋AI 是一个 Windows 桌面版专业象棋分析软件项目，核心�
 - 桌面框架：Electron + React + TypeScript
 - 数据存储：当前使用本地 Repository / localStorage，后续预留数据库扩展
 
+## 开发状态说明
+
+本仓库当前已经完成 Windows v1.0.0 Release Candidate 的发布整理和 GitHub 同步。主线开发仍在 `frontend-dev` 分支推进，正式版本通过 Git tag 管理。
+
+| 模块 | 状态 |
+| --- | --- |
+| Windows 桌面端 | v1.0.0 可安装包已生成 |
+| Pikafish 引擎 | 已完成真实进程接入与 UCI 验证 |
+| AI 对弈 | 已支持真实引擎自动落子 |
+| 棋谱管理 | 已支持本地保存、历史加载和导出 |
+| AI 复盘 | 已支持评分曲线、错误分类和报告展示 |
+| 后端服务 | 预留模块，尚未进入正式开发 |
+| Web / Mobile | 路线图阶段 |
+
 ## 项目截图
 
-> 截图资源可放置在 `docs/images/` 目录，并在 GitHub README 中替换下方占位说明。
+> 当前仓库暂未提交真实截图。截图资源建议放置在 `docs/images/` 目录，并在下方占位区域替换为真实图片。
+
+| 主界面 | AI 分析 |
+| --- | --- |
+| `docs/images/home.png` | `docs/images/ai-analysis.png` |
+| 木质中国象棋棋盘、左侧功能导航、右侧 AI 分析面板 | depth、score、nodes、nps、PV 主变化和最佳着 |
+
+| 历史棋局 | 专业复盘 |
+| --- | --- |
+| `docs/images/game-history.png` | `docs/images/review-report.png` |
+| 保存、加载、删除历史对局，支持继续未完成棋局 | 评分曲线、错误分类、最佳着推荐、关键节点分析 |
 
 | 页面 | 说明 |
 | --- | --- |
@@ -32,6 +61,15 @@ jxy象棋AI 是一个 Windows 桌面版专业象棋分析软件项目，核心�
 - `docs/images/review-report.png`
 
 ## 核心功能
+
+| 能力 | 说明 |
+| --- | --- |
+| 真实 AI 引擎 | 集成 Pikafish，通过 UCI 协议完成局面分析 |
+| AI 对弈 | 玩家走棋后 AI 自动思考并落子 |
+| AI 分析面板 | 展示 depth、score、nodes、nps、PV 和最佳着 |
+| 棋谱管理 | 保存完整棋局、历史加载、继续未完成对局和导出 |
+| 专业复盘 | 自动分析每步质量，标记错误等级并生成复盘报告 |
+| 发布打包 | Electron Builder 生成 Windows 安装包并携带引擎资源 |
 
 ### 真实 AI 引擎
 
@@ -238,4 +276,6 @@ npm run pack:win
 
 ## 许可证
 
-当前项目尚未配置开源许可证。正式开源前建议补充 `LICENSE` 文件，并明确 Pikafish 引擎及 NNUE 文件的授权说明。
+本项目代码采用 GPL-3.0-or-later 许可证发布，详见 [LICENSE](LICENSE)。
+
+Pikafish 引擎和 NNUE 文件遵循其上游项目授权。本仓库如随安装包分发第三方引擎资源，应同时保留对应版权、许可证和来源说明。
