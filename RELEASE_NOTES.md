@@ -17,7 +17,7 @@ jxy象棋AI v1.0.0 是面向职业棋手、象棋教练和高级爱好者的 Win
 
 ## 安装说明
 
-1. 运行 Windows 安装包 `jxy象棋AI Setup 1.0.0.exe`。
+1. 运行 Windows 安装包 `jxy.AI.Setup.1.0.0.exe`。
 2. 安装完成后启动 `jxy象棋AI`。
 3. 首次启动会自动检测随安装包提供的 AI 引擎资源。
 4. 正常状态下，AI 状态区域应显示 Pikafish 已安装并运行。
